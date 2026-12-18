@@ -16,10 +16,29 @@ RunTorque intake endpoint.
 - `netlify.toml`: build command, redirects from the old site and security headers.
 - `site/`: generated output. Netlify builds it with `python3 build.py`; it is not edited by hand.
 
+## Insurance Capitol & Notary
+
+`/notary` is the landing page for the online notary and surety bond service. The notary platform itself is a
+single-page app at `/notary/app/`:
+
+- `notary/src`: the app (plain JavaScript modules, bundled by `notary/build.mjs` with esbuild into
+  `site/notary/app`). Signers upload a document, verify their identity (ID barcode, ID photo, live selfie with a
+  head-turn check and face match, all run in the browser), wait in line, meet a notary on live video, sign on
+  screen, pay and download. Notaries apply, are approved by an admin, set themselves available, take the next
+  signer, confirm identity, and seal the document with their own digital certificate, which never leaves their
+  computer. One account can hold the signer, notary, insurance sales and admin roles.
+- `supabase/migrations`: the database (project `insurance-capitol-notary`), row-level security, storage buckets
+  and the daily deletion of identity photos.
+- `supabase/functions`: `finalize` (stores the sealed PDF, writes the journal entry, opens payment), `checkout`
+  and `stripe-webhook` (Stripe Checkout), `download` (five-minute download link after payment), `purge`.
+- `notary/config.json`: the public project address and key, and the video connection servers.
+
 ## Pages
 
     /                         home with quick quote
     /auto  /home-insurance  /commercial  /trucking
+    /notary                   Insurance Capitol & Notary: online notary and surety bonds
+    /notary/app/              notary platform (sign in, documents, notary, insurance leads, admin)
     /dealers  /customer-service  /contact  /privacy
     /apply                    choose an application
     /apply/auto  /apply/home  /apply/commercial-auto  /apply/trucking  /apply/general-liability

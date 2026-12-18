@@ -363,7 +363,7 @@ p {
 }
 .foot .cols {
   display: grid;
-  grid-template-columns: 1.4fr 1fr 1fr 1fr;
+  grid-template-columns: 1.4fr 1fr 1fr 1fr 1fr;
   gap: 32px;
   margin-bottom: 32px;
 }
@@ -946,6 +946,95 @@ a:hover {
   min-width: 0;
 }
 
+.notary-hero {
+  padding: 70px 0;
+  background: var(--ink);
+  color: #fff;
+}
+.notary-hero .wrap {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 56px;
+  align-items: center;
+}
+.notary-hero h1 {
+  color: #fff;
+  font-size: clamp(2.4rem,4vw,3.6rem);
+  letter-spacing: -.05em;
+  line-height: 1.08;
+  margin-bottom: 22px;
+}
+.notary-hero h1 span {
+  color: #ff8a98;
+}
+.notary-hero .lead {
+  color: #d5deeb;
+}
+.notary-hero .eyebrow {
+  color: #ff8a98;
+}
+.notary-hero .text-link {
+  color: #fff;
+}
+.notary-flow {
+  counter-reset: step;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.notary-flow li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 38px 1fr;
+  column-gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: var(--radius);
+  background: rgba(255,255,255,.04);
+}
+.notary-flow li:before {
+  content: counter(step);
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+.notary-flow b {
+  color: #fff;
+}
+.notary-flow span {
+  color: #c4cfdf;
+  font-size: 15px;
+}
+.one-stop-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+.one-stop-list li {
+  padding: 20px 22px;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+  background: #fff;
+}
+.one-stop-list h3 {
+  margin: 0 0 6px;
+  color: var(--ink);
+}
+.one-stop-list p {
+  margin: 0;
+  color: var(--muted);
+}
 @media (min-width:1051px) {
   .menu-btn {
     display: none;
@@ -1007,6 +1096,13 @@ a:hover {
 }
 
 @media (max-width:800px) {
+  .notary-hero .wrap {
+    grid-template-columns: 1fr;
+    gap: 36px;
+  }
+  .notary-hero {
+    padding: 44px 0;
+  }
   .steps {
     grid-template-columns: 1fr;
   }

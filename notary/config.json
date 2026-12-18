@@ -1,0 +1,5 @@
+{
+  "supabaseUrl": "https://fyhtrtqlycinpmirddrf.supabase.co",
+  "supabaseKey": "sb_publishable_j44NHmgnKPfndJonpIrBQQ_lFdX0YOT",
+  "iceServers": [{ "urls": "stun:stun.l.google.com:19302" }]
+}

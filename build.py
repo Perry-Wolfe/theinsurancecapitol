@@ -18,6 +18,7 @@ FAX = '915-581-3900'
 ADDRESS = '6354 N Mesa St, El Paso, TX 79912'
 MAPS = 'https://maps.app.goo.gl/CQRWaQi2WgZJBfut5'
 RUNTORQUE = 'https://runtorque.ai'
+NOTARY_APP = '/notary/app/'
 
 NAV = [
     ('index.html', '/', 'Home'),
@@ -25,6 +26,7 @@ NAV = [
     ('home-insurance.html', '/home-insurance', 'Home &amp; renters'),
     ('commercial.html', '/commercial', 'Commercial'),
     ('trucking.html', '/trucking', 'Trucking'),
+    ('notary.html', '/notary', 'Notary &amp; bonds'),
     ('dealers.html', '/dealers', 'Dealers'),
     ('customer-service.html', '/customer-service', 'Customer service'),
     ('contact.html', '/contact', 'Contact'),
@@ -61,6 +63,10 @@ FOOTER = f'''<footer class="foot">
       <div>
         <h3>Insurance</h3>
         <ul><li><a href="/auto">Auto</a></li><li><a href="/home-insurance">Home and renters</a></li><li><a href="/commercial">Commercial</a></li><li><a href="/trucking">Commercial trucking</a></li><li><a href="/apply">Start an application</a></li></ul>
+      </div>
+      <div>
+        <h3>Notary &amp; bonds</h3>
+        <ul><li><a href="/notary">Online notary</a></li><li><a href="/notary#bonds">Surety bonds</a></li><li><a href="/notary#notaries">Notarize with us</a></li><li><a href="{NOTARY_APP}">Sign in</a></li></ul>
       </div>
       <div>
         <h3>Help</h3>
@@ -228,9 +234,9 @@ INDEX = f'''<section class="hero"><div class="wrap">
   <div class="hero-copy">
     <p class="eyebrow">INSURANCE, WITH YOUR LIFE IN MIND</p>
     <h1>Great coverage.<br>Better <span>possibilities.</span></h1>
-    <p class="lead">Your car. Your home. Your business. Get coverage that fits, with an independent agency that puts you first.</p>
+    <p class="lead">Insurance, bonds and notary, all in one place. Your car, your home, your business, plus the bonds and notarized documents that go with them, from an independent agency that puts you first.</p>
     <div class="hero-actions"><a class="btn btn-accent" href="#quote">Find my coverage</a><a class="text-link" href="{PHONE_HREF}">Talk to our team</a></div>
-    <div class="hero-proof"><div><strong>More choice</strong><span>Multiple insurance markets</span></div><div><strong>Real people</strong><span>English &amp; español</span></div></div>
+    <div class="hero-proof"><div><strong>More choice</strong><span>Multiple insurance markets</span></div><div><strong>One stop</strong><span>Insurance, bonds &amp; notary</span></div><div><strong>Real people</strong><span>English &amp; español</span></div></div>
     <div class="local-image"><img src="/el-paso.webp" alt="El Paso skyline and mountains at sunset" width="469" height="157"><div><span>ROOTED IN EL PASO</span><strong>Here for what’s next.</strong></div></div>
   </div>{QUOTE_FORM}
 </div></section>
@@ -242,6 +248,7 @@ INDEX = f'''<section class="hero"><div class="wrap">
 <a class="coverage-card" href="/commercial"><span class="card-number">03 / IN BUSINESS</span><h3>Commercial</h3><p>Vehicles, operations and dealership inventory. Coverage built around how you work.</p><span class="card-link">Explore business coverage</span></a>
 <a class="coverage-card" href="/trucking"><span class="card-number">04 / ON THE HIGHWAY</span><h3>Commercial trucking</h3><p>Liability, cargo, physical damage and federal filings for motor carriers and owner-operators.</p><span class="card-link">Explore trucking coverage</span></a>
 </div></div></section>
+<section class="section one-stop"><div class="wrap grid-2"><div><p class="eyebrow">INSURANCE, BONDS AND NOTARY</p><h2>All in one place.</h2><p class="lead">The policy, the bond and the notarized paperwork usually mean three different offices. Here it is one account, one team and one login.</p><a class="btn btn-accent" href="/notary">Explore notary &amp; bonds</a></div><ul class="one-stop-list"><li><h3>Insurance</h3><p>Personal, commercial and trucking coverage from multiple markets.</p></li><li><h3>Surety bonds</h3><p>License and permit, contract, notary and certificate of title bonds.</p></li><li><h3>Online notary</h3><p>Upload, verify your identity and sign with a commissioned notary on video, from anywhere.</p></li></ul></div></section>
 <section class="section dealer-feature"><div class="wrap grid-2"><div><p class="eyebrow">FOR DEALERSHIPS</p><h2>A smoother road<br>from approval to delivery.</h2><p class="lead">Connect the insurance step to your deal through RunTorque, with Insurance Capitol providing licensed insurance support.</p><a class="btn btn-accent" href="/dealers">Discover dealership support</a></div><ol class="steps"><li><h3>Share the details</h3><p>With customer consent, send the vehicle and driver information.</p></li><li><h3>Compare coverage</h3><p>Our team reviews available markets and prepares options.</p></li><li><h3>Get proof of insurance</h3><p>Once coverage is bound, documentation goes to the customer, dealer and lender.</p></li></ol></div></section>
 {license_band()}
 <section class="section"><div class="wrap faq"><div><p class="eyebrow">A LITTLE CLARITY</p><h2>Good questions.<br>Clear answers.</h2><p>Need something more specific? <a href="/contact">Talk to our team.</a></p></div><div>
@@ -494,6 +501,35 @@ PRIVACY = f'''<section class="page-head"><div class="wrap"><h1>Privacy</h1><p>Ho
   <p>Call <a href="{PHONE_HREF}">{PHONE}</a> or write to Insurance Capitol, {ADDRESS}.</p>
 </div></section>'''
 
+NOTARY = f"""<section class="notary-hero"><div class="wrap">
+  <div>
+    <p class="eyebrow">INSURANCE CAPITOL &amp; NOTARY</p>
+    <h1>Your notary, bonds and insurance.<br><span>All here, online.</span></h1>
+    <p class="lead">Upload your document, verify your identity in minutes and sign with a commissioned notary on live video. Your identity is checked before you pay a dollar, and you pay only when your document is notarized.</p>
+    <div class="hero-actions"><a class="btn btn-accent" href="{NOTARY_APP}#/start">Notarize a document</a><a class="text-link" href="{NOTARY_APP}">Sign in</a></div>
+  </div>
+  <ol class="notary-flow" aria-label="How it works">
+    <li><b>Upload</b><span>Add your PDF or a photo of each page.</span></li>
+    <li><b>Verify</b><span>Photograph your ID and take a quick selfie. We match them automatically.</span></li>
+    <li><b>Meet</b><span>A notary joins you on video with your document beside the camera.</span></li>
+    <li><b>Sign</b><span>You both sign on screen. The notary adds the seal and certificate.</span></li>
+    <li><b>Pay &amp; download</b><span>Pay once it is notarized, then download the finished document.</span></li>
+  </ol>
+</div></section>
+<section class="section"><div class="wrap grid-3">
+  <div class="coverage-card"><span class="card-number">WHAT YOU NEED</span><h3>A few minutes and a camera</h3><p>A valid government photo ID, a phone or computer with a camera and microphone, and the unsigned document.</p></div>
+  <div class="coverage-card"><span class="card-number">WHAT IT COSTS</span><h3>One flat fee</h3><p>The fee is shown before the session starts and never exceeds what the notary's state allows. Nothing is charged until the document is notarized.</p></div>
+  <div class="coverage-card"><span class="card-number">WHAT YOU GET</span><h3>A sealed, tamper-evident PDF</h3><p>Signed, sealed and certified by the notary, with the session recorded and kept as the law requires.</p></div>
+</div></section>
+<section class="section dealer-feature" id="bonds"><div class="wrap grid-2"><div><p class="eyebrow">SURETY BONDS</p><h2>The bond your license,<br>contract or title needs.</h2><p class="lead">We write surety bonds alongside your insurance, so contractors, truckers and dealers have one place to call.</p><a class="btn btn-accent" href="/contact">Request a bond quote</a></div><ul class="one-stop-list"><li><h3>License and permit bonds</h3><p>For contractors, dealers, freight brokers and other licensed businesses.</p></li><li><h3>Contract bonds</h3><p>Bid, performance, payment and maintenance bonds.</p></li><li><h3>Notary bonds</h3><p>The $10,000 bond every Texas notary commission requires.</p></li><li><h3>Certificate of title bonds</h3><p>For vehicles with a missing or defective title.</p></li></ul></div></section>
+<section class="section" id="notaries"><div class="wrap grid-2"><div><p class="eyebrow">FOR NOTARIES</p><h2>Notarize with us.</h2><p class="lead">Commissioned online notaries can join the platform, take sessions when they choose and get paid for every completed notarization.</p></div><div class="prose"><ul><li>We verify the signer before the session reaches you, so your time goes to the signing.</li><li>The journal, recording and seal are handled for you on every notarization.</li><li>Set yourself available or away whenever you like.</li></ul><p><a class="btn btn-primary" href="{NOTARY_APP}#/notary/apply">Apply as a notary</a></p></div></div></section>
+<section class="section"><div class="wrap faq"><div><p class="eyebrow">QUESTIONS</p><h2>Online notary,<br>plainly explained.</h2></div><div>
+<details><summary>Is an online notarization legal?</summary><p>Yes. The notary is commissioned for online notarization by their state and performs the act under that state's law. You can be anywhere while you sign.</p></details>
+<details><summary>How is my identity verified?</summary><p>You photograph the front and back of your ID and take a short live selfie. The photos are compared to confirm you are the person on the ID, and the notary confirms it again on video. Where state law also requires identity questions, you answer a short quiz.</p></details>
+<details><summary>What happens to my ID photos?</summary><p>They are used only to verify you for this notarization, kept private, and deleted on a fixed schedule. The notary keeps the journal and recording the law requires.</p></details>
+<details><summary>¿Puedo notarizar en español?</summary><p>Sí. Avísenos y le asignamos un notario que hable español cuando haya uno disponible.</p></details>
+</div></div></section>{CTA}"""
+
 NOT_FOUND = f'''<section class="section">
   <div class="wrap prose">
     <h1>That page is not here.</h1>
@@ -510,8 +546,8 @@ def main():
     for name in os.listdir(SRC):
         shutil.copy2(os.path.join(SRC, name), os.path.join(OUT, name))
 
-    page('index.html', 'Insurance Capitol | Auto, home and commercial insurance in El Paso, TX',
-         'Independent insurance agency in El Paso writing auto, SR-22, home and commercial coverage in Texas, New Mexico and California. Coverage subject to carrier approval. Licensed agency on the RunTorque dealer platform.',
+    page('index.html', 'Insurance Capitol | Insurance, bonds and notary in one place',
+         'Insurance, bonds and notary in one place. Independent agency in El Paso writing auto, SR-22, home, commercial and trucking coverage in Texas, New Mexico and California, plus surety bonds and online notarization.',
          INDEX.replace('value="Auto"', 'value="Auto" checked', 1))
     page('auto.html', 'Auto insurance in El Paso | Insurance Capitol',
          'Auto insurance for every driving record: no prior coverage, SR-22, foreign license, financed vehicles. Coverage options in Texas, New Mexico and California.',
@@ -531,6 +567,9 @@ def main():
     for app in APPLICATIONS:
         page(app['file'], f"{app['title']} | Insurance Capitol", app['intro'],
              render_application(app, PHONE, PHONE_HREF), active='apply/index.html', path=app['path'])
+    page('notary.html', 'Online notary and surety bonds | Insurance Capitol & Notary',
+         'Get documents notarized online with a commissioned notary on live video, plus license, permit, contract, notary and title bonds. Insurance, bonds and notary all in one place.',
+         NOTARY)
     page('dealers.html', 'For dealerships | Insurance Capitol and RunTorque',
          'Insurance Capitol is the licensed agency on the insurance step of the RunTorque dealer-to-lender platform. Coverage bound before delivery, proof returned to dealer and lender.',
          DEALERS)
@@ -544,7 +583,7 @@ def main():
     page('privacy.html', 'Privacy | Insurance Capitol', 'How Insurance Capitol handles your information.', PRIVACY, active='index.html')
     page('404.html', 'Page not found | Insurance Capitol', 'Page not found.', NOT_FOUND, active='index.html', path='/404')
 
-    pages = ['', 'auto', 'home-insurance', 'commercial', 'trucking', 'dealers', 'customer-service', 'contact', 'privacy', 'apply']
+    pages = ['', 'auto', 'home-insurance', 'commercial', 'trucking', 'notary', 'dealers', 'customer-service', 'contact', 'privacy', 'apply']
     pages += [app['path'].lstrip('/') for app in APPLICATIONS]
     with open(os.path.join(OUT, 'sitemap.xml'), 'w') as f:
         f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')

@@ -1,0 +1,130 @@
+// Admin: notary approvals, account roles, requests, payments and state settings.
+import { supabase, must, rpc } from '../lib/supa.js';
+import { h, mount, busy, toast, badge, when, money, input } from '../lib/ui.js';
+
+const ROLES = [['signer', 'Signer'], ['notary', 'Notary'], ['agent', 'Insurance sales'], ['admin', 'Admin']];
+
+async function notariesTab() {
+  const rows = await must(supabase.from('notaries').select('*, profiles!notaries_user_id_fkey(email,phone)').order('created_at', { ascending: false }));
+  if (!rows.length) return h('p', { class: 'muted' }, 'No notary applications yet.');
+  return h('div', { class: 'table-scroll' }, h('table', { class: 'data' },
+    h('thead', {}, h('tr', {}, ['Notary', 'Commission', 'Status', 'Share', ''].map((t) => h('th', {}, t)))),
+    h('tbody', {}, rows.map((n) => {
+      const share = input('share', { type: 'number', min: 0, max: 100, step: 1, value: n.share_bps / 100, style: 'width:80px' });
+      const act = (status) => (event) => busy(event.currentTarget, async () => {
+        await rpc('review_notary', { p_user: n.user_id, p_status: status, p_share_bps: Math.round(Number(share.value) * 100) });
+        toast(`Notary ${status}.`);
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+      return h('tr', {},
+        h('td', {}, h('strong', {}, n.legal_name), h('br'), n.profiles.email, h('br'), h('small', { class: 'muted' }, n.business_address)),
+        h('td', {}, `${n.commission_state} ${n.commission_number}`, h('br'),
+          n.online_commission_number ? `Online ${n.online_commission_number}` : 'No online number', h('br'),
+          `Expires ${n.commission_expires}`, h('br'), `County: ${n.county}`, h('br'),
+          `Seal ${n.seal_path ? 'on file' : 'missing'}, signature ${n.signature_path ? 'on file' : 'missing'}`),
+        h('td', {}, badge(n.status)),
+        h('td', {}, share, ' %'),
+        h('td', {}, h('div', { class: 'row' },
+          n.status !== 'approved' ? h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: act('approved') }, 'Approve') : null,
+          n.status !== 'suspended' ? h('button', { type: 'button', class: 'btn btn-outline btn-sm', onclick: act('suspended') }, 'Suspend') : null,
+          n.status === 'approved' ? h('button', { type: 'button', class: 'btn btn-outline btn-sm', onclick: act('approved') }, 'Save share') : null)));
+    }))));
+}
+
+async function usersTab() {
+  const search = input('q', { type: 'search', placeholder: 'Search by email or name' });
+  const results = h('div', {});
+  async function load() {
+    const q = search.value.trim();
+    let query = supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(100);
+    if (q) query = query.or(`email.ilike.%${q.replace(/[%,()]/g, '')}%,full_name.ilike.%${q.replace(/[%,()]/g, '')}%`);
+    const people = await must(query);
+    results.replaceChildren(h('div', { class: 'table-scroll' }, h('table', { class: 'data' },
+      h('thead', {}, h('tr', {}, ['Account', 'Access', ''].map((t) => h('th', {}, t)))),
+      h('tbody', {}, people.map((p) => {
+        const boxes = ROLES.map(([value, label]) => h('label', { class: 'row' },
+          h('input', { type: 'checkbox', value, checked: p.roles.includes(value), disabled: value === 'notary' }), label));
+        const save = h('button', { type: 'button', class: 'btn btn-outline btn-sm' }, 'Save');
+        save.addEventListener('click', () => busy(save, async () => {
+          const roles = boxes.map((b) => b.querySelector('input')).filter((i) => i.checked).map((i) => i.value);
+          await rpc('set_roles', { p_user: p.id, p_roles: roles });
+          toast('Access updated.');
+        }));
+        return h('tr', {},
+          h('td', {}, h('strong', {}, p.full_name || ''), h('br'), p.email, p.phone ? [h('br'), p.phone] : null),
+          h('td', {}, h('div', { class: 'row' }, boxes), h('small', { class: 'muted' }, 'Notary access is granted by approving the application.')),
+          h('td', {}, save));
+      })))));
+  }
+  search.addEventListener('input', () => { clearTimeout(search.timer); search.timer = setTimeout(load, 300); });
+  await load();
+  return h('div', { class: 'stack' }, search, results);
+}
+
+async function requestsTab() {
+  const rows = await must(supabase.from('requests')
+    .select('id,title,status,state,fee_cents,created_at,notarized_at,signer:profiles!requests_signer_id_fkey(full_name,email)')
+    .order('created_at', { ascending: false }).limit(200));
+  return h('div', { class: 'table-scroll' }, h('table', { class: 'data' },
+    h('thead', {}, h('tr', {}, ['Document', 'Signer', 'Status', 'State', 'Fee', 'Started', 'Notarized'].map((t) => h('th', {}, t)))),
+    h('tbody', {}, rows.map((r) => h('tr', {},
+      h('td', {}, r.title), h('td', {}, r.signer ? `${r.signer.full_name || ''} ${r.signer.email}` : ''),
+      h('td', {}, badge(r.status)), h('td', {}, r.state || ''), h('td', {}, money(r.fee_cents)),
+      h('td', {}, when(r.created_at)), h('td', {}, when(r.notarized_at)))))));
+}
+
+async function paymentsTab() {
+  const rows = await must(supabase.from('payments').select('*, requests(title)').order('created_at', { ascending: false }).limit(200));
+  const paid = rows.filter((p) => p.status === 'paid');
+  const gross = paid.reduce((s, p) => s + p.amount_cents, 0);
+  const share = paid.reduce((s, p) => s + p.notary_share_cents, 0);
+  return h('div', { class: 'stack' },
+    h('div', { class: 'grid-cols' },
+      h('div', { class: 'stat' }, h('strong', {}, money(gross)), h('span', {}, 'collected')),
+      h('div', { class: 'stat' }, h('strong', {}, money(share)), h('span', {}, 'owed to notaries')),
+      h('div', { class: 'stat' }, h('strong', {}, money(gross - share)), h('span', {}, 'kept by the platform'))),
+    h('div', { class: 'table-scroll' }, h('table', { class: 'data' },
+      h('thead', {}, h('tr', {}, ['Document', 'Amount', 'Notary share', 'Status', 'Paid'].map((t) => h('th', {}, t)))),
+      h('tbody', {}, rows.map((p) => h('tr', {},
+        h('td', {}, p.requests ? p.requests.title : ''), h('td', {}, money(p.amount_cents)), h('td', {}, money(p.notary_share_cents)),
+        h('td', {}, p.status), h('td', {}, when(p.paid_at))))))));
+}
+
+async function statesTab() {
+  const rows = await must(supabase.from('state_rules').select('*').order('name'));
+  return h('div', { class: 'stack' },
+    h('p', { class: 'muted' }, 'Fee caps are the most a notary in that state may charge for one online notarization. Check each state\'s law before changing them.'),
+    h('table', { class: 'data' },
+      h('thead', {}, h('tr', {}, ['State', 'Identity check', 'Fee cap', 'Keep records', 'Open', ''].map((t) => h('th', {}, t)))),
+      h('tbody', {}, rows.map((s) => {
+        const fee = input('fee', { type: 'number', min: 0, step: '0.01', value: (s.fee_cap_cents || 0) / 100, style: 'width:90px' });
+        const open = h('input', { type: 'checkbox', checked: s.enabled });
+        const save = h('button', { type: 'button', class: 'btn btn-outline btn-sm' }, 'Save');
+        save.addEventListener('click', () => busy(save, async () => {
+          await must(supabase.from('state_rules').update({ fee_cap_cents: Math.round(Number(fee.value) * 100), enabled: open.checked }).eq('state', s.state));
+          toast('Saved.');
+        }));
+        return h('tr', {}, h('td', {}, s.name), h('td', {}, s.identity_method === 'quiz' ? 'Face match and identity quiz' : 'Face match'),
+          h('td', {}, '$', fee), h('td', {}, `${s.retention_years} years`), h('td', {}, open), h('td', {}, save));
+      }))));
+}
+
+export async function adminHome() {
+  const tabs = [['notaries', 'Notaries', notariesTab], ['users', 'Accounts', usersTab], ['requests', 'Notarizations', requestsTab],
+    ['payments', 'Payments', paymentsTab], ['states', 'States', statesTab]];
+  const bar = h('div', { class: 'tabs', role: 'tablist' });
+  const content = h('div', {});
+  async function show(key) {
+    for (const button of bar.children) button.setAttribute('aria-selected', String(button.dataset.tab === key));
+    content.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
+    const [, , render] = tabs.find(([k]) => k === key);
+    try {
+      content.replaceChildren(await render());
+    } catch (error) {
+      content.replaceChildren(h('p', {}, error.message));
+    }
+  }
+  for (const [key, label] of tabs) bar.append(h('button', { type: 'button', role: 'tab', dataset: { tab: key }, onclick: () => show(key) }, label));
+  mount(h('div', { class: 'wrap' }, h('div', { class: 'panel' }, h('h2', {}, 'Admin'), bar, content)));
+  await show('notaries');
+}

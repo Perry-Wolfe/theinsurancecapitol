@@ -1,8 +1,12 @@
-# Insurance Capitol static site. build.py writes the pages into ./site, which Netlify publishes.
+# Insurance Capitol static site. build.py writes the pages into ./site, then the notary app is
+# bundled into ./site/notary/app. Netlify publishes ./site.
 
 [build]
   publish = "site"
-  command = "python3 build.py"
+  command = "python3 build.py && cd notary && npm ci --no-audit --no-fund && npm run build"
+
+[build.environment]
+  NODE_VERSION = "22"
 
 # Serve /auto for auto.html and drop trailing .html everywhere.
 [build.processing.html]
@@ -57,9 +61,9 @@
     X-Frame-Options = "DENY"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+    Permissions-Policy = "camera=(self), microphone=(self), geolocation=()"
     Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    Content-Security-Policy = "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; script-src 'self'; connect-src 'self' https://runtorque.ai; form-action 'self' https://runtorque.ai; frame-ancestors 'none'; base-uri 'self'"
+    Content-Security-Policy = "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; media-src 'self' blob:; connect-src 'self' https://runtorque.ai https://fyhtrtqlycinpmirddrf.supabase.co wss://fyhtrtqlycinpmirddrf.supabase.co; form-action 'self' https://runtorque.ai; frame-ancestors 'none'; base-uri 'self'"
 
 [[headers]]
   for = "/styles.css"
@@ -70,3 +74,13 @@
   for = "/favicon.svg"
   [headers.values]
     Cache-Control = "public, max-age=604800"
+
+[[headers]]
+  for = "/notary/app/vendor/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
+
+[[headers]]
+  for = "/notary/app/chunks/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
