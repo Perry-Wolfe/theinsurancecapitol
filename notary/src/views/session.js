@@ -150,6 +150,7 @@ export async function sessionView(id) {
         seal,
         notarySignature: signature,
         notary: { ...notary, state_name: rules.name, request_id: id },
+        count: request.seal_count,
       });
       const signed = await signWithCertificate(pdf, new Uint8Array(await p12.files[0].arrayBuffer()), pass.value,
         { name: notary.legal_name, location: `${notary.county} County, ${rules.name}` });
@@ -190,7 +191,11 @@ export async function sessionView(id) {
       });
     });
 
+    const sealCount = request.seal_count || 1;
     controls.append(
+      h('p', { class: 'note-box' }, sealCount > 1
+        ? `The signer asked for ${sealCount} notarial certificates on this document. Each one is added as its own certificate page with your seal.`
+        : 'The signer asked for one notarial certificate on this document.'),
       h('h3', {}, 'Signer'),
       h('p', {}, h('strong', {}, check.id_data.full_name), h('br'),
         `${check.id_data.id_type}, ${check.id_data.issuer}, ending ${check.id_data.id_last4}, expires ${check.id_data.expires} (do not write the ID number in your journal)`, h('br'),

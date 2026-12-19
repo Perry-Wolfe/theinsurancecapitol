@@ -58,6 +58,7 @@ serve(async (req, body) => {
   const id = check.id_data ?? {};
   const now = new Date().toISOString();
 
+  const seals = Math.max(1, Number(request.seal_count) || 1);
   const { error: journalError } = await db.from('journal_entries').insert({
     notary_id: user.id,
     request_id: requestId,
@@ -77,6 +78,7 @@ serve(async (req, body) => {
     id_expires: id.expires ?? null,
     signer_location: request.signer_location,
     fee_cents: request.fee_cents ?? 0,
+    seal_count: seals,
     recording_path: recordingPath,
   });
   if (journalError) throw journalError;
@@ -86,7 +88,7 @@ serve(async (req, body) => {
   await db.from('payments').upsert({
     request_id: requestId,
     amount_cents: fee,
-    notary_share_cents: Math.min(notary.payout_cents ?? 0, fee),
+    notary_share_cents: Math.min((notary.payout_cents ?? 0) + (seals - 1) * (notary.payout_additional_cents ?? 0), fee),
     status: fee === 0 ? 'paid' : 'open',
     paid_at: fee === 0 ? now : null,
   }, { onConflict: 'request_id' });

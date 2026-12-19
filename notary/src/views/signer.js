@@ -67,6 +67,21 @@ export async function startRequest() {
   };
   certSelect.addEventListener('change', renderDetails);
   renderDetails();
+  // Show the highest price among open states so the signer never pays more than quoted here.
+  const rules = await must(supabase.from('state_rules').select('fee_cap_cents,additional_seal_cents').eq('enabled', true));
+  const first = Math.max(0, ...rules.map((r) => r.fee_cap_cents || 0));
+  const extra = Math.max(0, ...rules.map((r) => r.additional_seal_cents || 0));
+  const sealSelect = h('select', { name: 'seal_count', required: true },
+    Array.from({ length: 10 }, (_, i) => h('option', { value: String(i + 1) }, String(i + 1))));
+  const priceLine = h('p', { class: 'note-box' });
+  const renderPrice = () => {
+    const n = Number(sealSelect.value);
+    priceLine.textContent = n > 1
+      ? `${money(first + (n - 1) * extra)} total: ${money(first)} for the first seal and ${money(extra)} for each of the other ${n - 1}. You pay after the notarization.`
+      : `${money(first)}. Each additional seal on the same document is ${money(extra)}. You pay after the notarization.`;
+  };
+  sealSelect.addEventListener('change', renderPrice);
+  renderPrice();
   const form = h('form', { class: 'stack' },
     field('What are you getting notarized?', input('title', { required: true, maxlength: 160, placeholder: 'Example: Vehicle power of attorney' })),
     field('Notarial certificate', certSelect,
@@ -75,6 +90,9 @@ export async function startRequest() {
       h('a', { href: '/notary/certificates', target: '_blank', rel: 'noopener' }, 'Texas sample certificates'),
       ', or ask whoever requested the document or an attorney.'),
     detailBox,
+    field('How many notary seals does the document need?', sealSelect,
+      'count each place with notary wording, such as one per signature page'),
+    priceLine,
     field('Document', files, 'one PDF, or photos of each page in order'),
     h('p', { class: 'muted' }, 'Do not sign the document yet. You sign it on video in front of the notary.'),
     h('button', { class: 'btn btn-accent', type: 'submit' }, 'Continue'));
@@ -96,6 +114,7 @@ export async function startRequest() {
         title: form.elements.title.value.trim(),
         act_type: certificateForm(certSelect.value).act,
         certificate_form: certSelect.value,
+        seal_count: Number(sealSelect.value),
         certificate_details: Object.fromEntries(certificateForm(certSelect.value).fields
           .map((f) => [f.key, form.elements[`detail_${f.key}`].value.trim()])),
       }).select('id').single());

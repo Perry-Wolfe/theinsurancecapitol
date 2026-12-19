@@ -1,4 +1,4 @@
-// Builds the notarized PDF: the signed document, the notarial certificate page, and the notary's
+// Builds the notarized PDF: the signed document, one notarial certificate page per seal, and the notary's
 // digital signature with their own certificate file, which never leaves their device.
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { certificateBody } from './certificates.js';
@@ -38,7 +38,7 @@ export function certificateText({ form, details, state, signerName, notaryName, 
 }
 
 // marks: [{ page, x, y, w, h, image?, text? }] in normalized page coordinates (top-left origin).
-export async function composeNotarized({ original, marks, certificate, seal, notarySignature, notary }) {
+export async function composeNotarized({ original, marks, certificate, seal, notarySignature, notary, count = 1 }) {
   const pdf = await PDFDocument.load(original, { updateMetadata: false });
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -62,33 +62,37 @@ export async function composeNotarized({ original, marks, certificate, seal, not
     }
   }
 
-  // Notarial certificate page.
-  const cert = pdf.addPage([612, 792]);
-  let cursor = 730;
-  cert.drawText('NOTARIAL CERTIFICATE', { x: 72, y: cursor, size: 16, font: bold, color: rgb(0.03, 0.11, 0.24) });
-  cursor -= 34;
-  for (const line of wrapText(certificate, font, 11, 468)) {
-    cert.drawText(line, { x: 72, y: cursor, size: 11, font, color: rgb(0.1, 0.1, 0.1) });
-    cursor -= 16;
-  }
-  cursor -= 24;
+  // One notarial certificate page per seal the signer asked for.
   const sealImage = await embedImage(pdf, seal);
-  const sealH = 110;
-  const sealW = sealH * (sealImage.width / sealImage.height);
-  cert.drawImage(sealImage, { x: 72, y: cursor - sealH, width: Math.min(sealW, 260), height: sealH });
   const sigImage = await embedImage(pdf, notarySignature);
-  const sigH = 50;
-  cert.drawImage(sigImage, { x: 340, y: cursor - sigH, width: Math.min(sigH * (sigImage.width / sigImage.height), 200), height: sigH });
-  cert.drawLine({ start: { x: 340, y: cursor - sigH - 4 }, end: { x: 540, y: cursor - sigH - 4 }, thickness: 0.8 });
-  const details = [
-    notary.legal_name,
-    `Notary Public, State of ${notary.state_name}`,
-    `Commission No. ${notary.online_commission_number || notary.commission_number}`,
-    `Commission expires ${notary.commission_expires}`,
-  ];
-  details.forEach((line, i) => cert.drawText(line, { x: 340, y: cursor - sigH - 20 - i * 14, size: 10, font }));
-  cursor -= sealH + 90;
-  cert.drawText(`Document reference ${notary.request_id}`, { x: 72, y: Math.max(cursor, 60), size: 8, font, color: rgb(0.4, 0.4, 0.4) });
+  const total = Math.max(1, Math.min(10, Number(count) || 1));
+  for (let n = 1; n <= total; n += 1) {
+    const cert = pdf.addPage([612, 792]);
+    let cursor = 730;
+    cert.drawText('NOTARIAL CERTIFICATE', { x: 72, y: cursor, size: 16, font: bold, color: rgb(0.03, 0.11, 0.24) });
+    if (total > 1) cert.drawText(`${n} of ${total}`, { x: 480, y: cursor, size: 11, font, color: rgb(0.4, 0.4, 0.4) });
+    cursor -= 34;
+    for (const line of wrapText(certificate, font, 11, 468)) {
+      cert.drawText(line, { x: 72, y: cursor, size: 11, font, color: rgb(0.1, 0.1, 0.1) });
+      cursor -= 16;
+    }
+    cursor -= 24;
+    const sealH = 110;
+    const sealW = sealH * (sealImage.width / sealImage.height);
+    cert.drawImage(sealImage, { x: 72, y: cursor - sealH, width: Math.min(sealW, 260), height: sealH });
+    const sigH = 50;
+    cert.drawImage(sigImage, { x: 340, y: cursor - sigH, width: Math.min(sigH * (sigImage.width / sigImage.height), 200), height: sigH });
+    cert.drawLine({ start: { x: 340, y: cursor - sigH - 4 }, end: { x: 540, y: cursor - sigH - 4 }, thickness: 0.8 });
+    const details = [
+      notary.legal_name,
+      `Notary Public, State of ${notary.state_name}`,
+      `Commission No. ${notary.online_commission_number || notary.commission_number}`,
+      `Commission expires ${notary.commission_expires}`,
+    ];
+    details.forEach((line, i) => cert.drawText(line, { x: 340, y: cursor - sigH - 20 - i * 14, size: 10, font }));
+    cursor -= sealH + 90;
+    cert.drawText(`Document reference ${notary.request_id}`, { x: 72, y: Math.max(cursor, 60), size: 8, font, color: rgb(0.4, 0.4, 0.4) });
+  }
 
   pdf.setProducer('Insurance Capitol & Notary');
   pdf.setModificationDate(new Date());

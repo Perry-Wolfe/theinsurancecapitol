@@ -88,6 +88,7 @@ export async function notaryApply() {
 // Payout account status with buttons to set it up, finish it, or open the payout dashboard.
 function payoutPanel(notary) {
   const box = h('div', { class: 'panel stack' });
+  const rate = h('p', {}, `You earn ${money(notary.payout_cents ?? 1000)} per notarization, plus ${money(notary.payout_additional_cents ?? 400)} for each additional seal on the same document.`);
   const redirect = (action) => async (event) => {
     await busy(event.currentTarget, async () => {
       const { url } = await callFunction('payouts', { action });
@@ -97,12 +98,12 @@ function payoutPanel(notary) {
   function render(enabled, started) {
     if (enabled) {
       box.replaceChildren(
-        h('h3', {}, 'Payouts are on'),
+        h('h3', {}, 'Payouts are on'), rate,
         h('p', { class: 'muted' }, 'Your share of each paid notarization is sent to your bank account through Stripe.'),
         h('div', {}, h('button', { type: 'button', class: 'btn', onclick: redirect('dashboard') }, 'View payouts and bank details')));
     } else {
       box.replaceChildren(
-        h('h3', {}, started ? 'Finish setting up payouts' : 'Set up payouts'),
+        h('h3', {}, started ? 'Finish setting up payouts' : 'Set up payouts'), rate,
         h('p', { class: 'muted' }, 'We pay your share of each notarization to your bank account through Stripe. Stripe asks for your identity and bank details; we never see them.'),
         h('div', {}, h('button', { type: 'button', class: 'btn btn-accent', onclick: redirect('onboard') }, started ? 'Continue with Stripe' : 'Set up payouts with Stripe')));
     }
@@ -180,7 +181,8 @@ export async function notaryHome() {
     ? h('div', { class: 'table-scroll' }, h('table', { class: 'data' },
       h('thead', {}, h('tr', {}, ['Date', 'Act', 'Document', 'Signer', 'Other party', 'Identified by', 'Location', 'Fee'].map((t) => h('th', {}, t)))),
       h('tbody', {}, journal.map((j) => h('tr', {},
-        h('td', {}, when(j.performed_at)), h('td', {}, j.act_type),
+        h('td', {}, when(j.performed_at)), h('td', {}, j.act_type, (j.seal_count || 1) > 1 ? h('br') : null,
+          (j.seal_count || 1) > 1 ? h('small', { class: 'muted' }, `${j.seal_count} certificates`) : null),
         h('td', {}, j.document_title, h('br'), h('small', { class: 'muted' }, [j.instrument_date ? `Dated ${j.instrument_date}` : '', j.land_county ? `Land in ${j.land_county} County` : ''].filter(Boolean).join('; '))),
         h('td', {}, j.signer_name, h('br'), h('small', { class: 'muted' }, j.signer_address || '')),
         h('td', {}, j.grantee_name || '', h('br'), h('small', { class: 'muted' }, j.grantee_address || '')),
