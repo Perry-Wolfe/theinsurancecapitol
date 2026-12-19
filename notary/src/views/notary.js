@@ -178,10 +178,12 @@ export async function notaryHome() {
 
   tabs.journal = journal.length
     ? h('div', { class: 'table-scroll' }, h('table', { class: 'data' },
-      h('thead', {}, h('tr', {}, ['Date', 'Act', 'Document', 'Signer', 'Identified by', 'Location', 'Fee'].map((t) => h('th', {}, t)))),
+      h('thead', {}, h('tr', {}, ['Date', 'Act', 'Document', 'Signer', 'Other party', 'Identified by', 'Location', 'Fee'].map((t) => h('th', {}, t)))),
       h('tbody', {}, journal.map((j) => h('tr', {},
-        h('td', {}, when(j.performed_at)), h('td', {}, j.act_type), h('td', {}, j.document_title),
+        h('td', {}, when(j.performed_at)), h('td', {}, j.act_type),
+        h('td', {}, j.document_title, h('br'), h('small', { class: 'muted' }, [j.instrument_date ? `Dated ${j.instrument_date}` : '', j.land_county ? `Land in ${j.land_county} County` : ''].filter(Boolean).join('; '))),
         h('td', {}, j.signer_name, h('br'), h('small', { class: 'muted' }, j.signer_address || '')),
+        h('td', {}, j.grantee_name || '', h('br'), h('small', { class: 'muted' }, j.grantee_address || '')),
         h('td', {}, `${j.identity_method}; ${j.id_type || ''} ${j.id_issuer || ''}`),
         h('td', {}, j.signer_location || ''), h('td', {}, money(j.fee_cents)))))))
     : h('p', { class: 'muted' }, 'No notarizations yet.');

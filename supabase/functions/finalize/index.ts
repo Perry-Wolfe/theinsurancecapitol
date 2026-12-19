@@ -23,12 +23,23 @@ serve(async (req, body) => {
     throw new HttpError(400, 'The session recording did not upload.');
   }
 
+  const journal = (body.journal ?? {}) as Record<string, unknown>;
+  const text = (value: unknown, max = 300) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+  const instrumentDate = text(journal.instrument_date, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(instrumentDate) || Number.isNaN(Date.parse(instrumentDate))) {
+    throw new HttpError(400, 'Enter the date written on the document for the journal.');
+  }
+  const granteeName = text(journal.grantee_name);
+  const granteeAddress = text(journal.grantee_address);
+  const landCounty = text(journal.land_county, 100);
+  if (granteeName && !granteeAddress) throw new HttpError(400, 'Enter the other party\'s address for the journal.');
+
   const { data: staged, error: stagedError } = await db.storage.from('notary-files').download(stagedPath);
   if (stagedError || !staged) throw new HttpError(400, 'The notarized document did not upload.');
   const bytes = new Uint8Array(await staged.arrayBuffer());
   const head = new TextDecoder().decode(bytes.slice(0, 5));
-  const text = new TextDecoder('latin1').decode(bytes);
-  if (head !== '%PDF-' || !text.includes('/ByteRange') || !text.includes('/adbe.pkcs7.detached')) {
+  const raw = new TextDecoder('latin1').decode(bytes);
+  if (head !== '%PDF-' || !raw.includes('/ByteRange') || !raw.includes('/adbe.pkcs7.detached')) {
     throw new HttpError(400, 'The document is not digitally signed.');
   }
   const hash = await sha256Hex(bytes);
@@ -53,6 +64,10 @@ serve(async (req, body) => {
     performed_at: now,
     act_type: request.act_type,
     document_title: request.title,
+    instrument_date: instrumentDate,
+    grantee_name: granteeName || null,
+    grantee_address: granteeAddress || null,
+    land_county: landCounty || null,
     document_sha256: hash,
     signer_name: id.full_name ?? '',
     signer_address: id.address ?? null,

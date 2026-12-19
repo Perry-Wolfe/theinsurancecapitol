@@ -110,6 +110,10 @@ export async function sessionView(id) {
     const finishBtn = h('button', { type: 'button', class: 'btn btn-accent', disabled: true }, 'Seal and finish');
     const p12 = h('input', { type: 'file', accept: '.p12,.pfx,application/x-pkcs12' });
     const pass = input('passphrase', { type: 'password', autocomplete: 'off' });
+    const instrumentDate = input('instrument_date', { type: 'date', required: true });
+    const granteeName = input('grantee_name', { autocomplete: 'off' });
+    const granteeAddress = input('grantee_address', { autocomplete: 'off' });
+    const landCounty = input('land_county', { autocomplete: 'off' });
 
     confirmBox.addEventListener('change', async () => {
       if (!confirmBox.checked) return;
@@ -126,6 +130,8 @@ export async function sessionView(id) {
 
     finishBtn.addEventListener('click', () => busy(finishBtn, async () => {
       if (!marks.some((m) => m.by === request.signer_id)) throw new Error('The signer has not signed the document yet.');
+      if (!instrumentDate.value) throw new Error('Enter the date written on the document for the journal.');
+      if (granteeName.value.trim() && !granteeAddress.value.trim()) throw new Error('Enter the other party\'s address for the journal.');
       if (!p12.files[0]) throw new Error('Choose your digital certificate file.');
       if (!notary.seal_path || !notary.signature_path) throw new Error('Add your seal and signature in your notary profile first.');
       const [seal, signature] = await Promise.all([
@@ -156,7 +162,17 @@ export async function sessionView(id) {
       }
       const notarizedPath = await upload('notary-files', `${profile.id}/outgoing/${id}.pdf`,
         new Blob([signed], { type: 'application/pdf' }), 'application/pdf');
-      await callFunction('finalize', { request_id: id, staged_path: notarizedPath, recording_path: recordingPath });
+      await callFunction('finalize', {
+        request_id: id,
+        staged_path: notarizedPath,
+        recording_path: recordingPath,
+        journal: {
+          instrument_date: instrumentDate.value,
+          grantee_name: granteeName.value.trim(),
+          grantee_address: granteeAddress.value.trim(),
+          land_county: landCounty.value.trim(),
+        },
+      });
       await room.send({ type: 'done' });
       toast('Notarized. The signer can now pay and download.');
       location.hash = '#/notary';
@@ -177,7 +193,7 @@ export async function sessionView(id) {
     controls.append(
       h('h3', {}, 'Signer'),
       h('p', {}, h('strong', {}, check.id_data.full_name), h('br'),
-        `${check.id_data.id_type}, ${check.id_data.issuer}, ending ${check.id_data.id_last4}, expires ${check.id_data.expires}`, h('br'),
+        `${check.id_data.id_type}, ${check.id_data.issuer}, ending ${check.id_data.id_last4}, expires ${check.id_data.expires} (do not write the ID number in your journal)`, h('br'),
         `Born ${check.id_data.birth_date || 'not on barcode'}`, h('br'),
         `Located: ${request.signer_location}`, h('br'), signerProfile.email),
       h('div', { class: 'grid-cols' }, images.map((src) => h('img', { class: 'id-preview', src, alt: 'Identity photo' }))),
@@ -187,6 +203,11 @@ export async function sessionView(id) {
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'btn btn-outline btn-sm', onclick: () => room.send({ type: 'ask-sign' }) }, 'Ask signer to sign'),
         h('button', { type: 'button', class: 'btn btn-outline btn-sm', onclick: undoMine }, 'Undo my last mark')),
+      h('h3', {}, 'Journal details'),
+      field('Date on the document', instrumentDate, 'the date the document itself is dated'),
+      field('Other party to the document', granteeName, 'grantee or recipient, if there is one'),
+      field('Other party\'s address', granteeAddress),
+      field('County where the land is', landCounty, 'real estate documents only'),
       field('Digital certificate file', p12, 'stays on this computer'),
       field('Certificate passphrase', pass),
       finishBtn,
