@@ -30,6 +30,20 @@ async function boldsign(path: string, init: RequestInit = {}) {
   return text ? JSON.parse(text) : {};
 }
 
+// A newly sent document takes a moment to become available, so the signing link is retried briefly.
+async function signLink(params: URLSearchParams): Promise<string> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const link = await boldsign(`document/getEmbeddedSignLink?${params}`);
+      return link.signLink as string;
+    } catch (error) {
+      const retryable = error instanceof BoldSignError && (error.upstreamStatus === 403 || error.upstreamStatus === 404);
+      if (!retryable || attempt >= 8) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+  }
+}
+
 function titleCase(name: string): string {
   return name.toLowerCase().replace(/(^|[\s'-])\p{L}/gu, (m) => m.toUpperCase()).trim();
 }
@@ -59,9 +73,7 @@ async function confirmationPdf(name: string, title: string): Promise<Uint8Array>
 async function adminTest(user: User): Promise<string> {
   const name = String(user.user_metadata?.full_name ?? '') || 'Account Holder';
   const documentId = await sendConfirmation(name, 'Identity quiz check', user.email ?? '');
-  const params = new URLSearchParams({ documentId, signerEmail: user.email ?? '', redirectUrl: `${APP_URL}#/admin` });
-  const link = await boldsign(`document/getEmbeddedSignLink?${params}`);
-  return link.signLink as string;
+  return await signLink(new URLSearchParams({ documentId, signerEmail: user.email ?? '', redirectUrl: `${APP_URL}#/admin` }));
 }
 
 async function sendConfirmation(name: string, title: string, email: string): Promise<string> {
@@ -151,8 +163,7 @@ serve(async (req, body) => {
       signLinkValidTill: validTill,
       redirectUrl: `${APP_URL}#/request/${requestId}?quiz=done`,
     });
-    const link = await boldsign(`document/getEmbeddedSignLink?${params}`);
-    return json(req, { url: link.signLink });
+    return json(req, { url: await signLink(params) });
   }
 
   throw new HttpError(400, 'Unknown action.');
