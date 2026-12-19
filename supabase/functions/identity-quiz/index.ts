@@ -2,6 +2,7 @@
 // public records on BoldSign's page, then signs a one-page identity confirmation. A completed signature
 // means the quiz was passed; the request then joins the notary queue.
 import { PDFDocument, StandardFonts, rgb } from 'npm:pdf-lib@1.17.1';
+import type { User } from 'npm:@supabase/supabase-js@2.49.4';
 import { admin, APP_URL, caller, HttpError, json, serve, uuid } from '../_shared/common.ts';
 
 const API = 'https://api.boldsign.com/v1';
@@ -13,15 +14,20 @@ function apiKey(): string {
   return key;
 }
 
+class BoldSignError extends HttpError {
+  constructor(public upstreamStatus: number, public detail: string) {
+    super(502, `The identity quiz could not be opened (${upstreamStatus}). Please try again.`);
+  }
+}
+
 async function boldsign(path: string, init: RequestInit = {}) {
   const res = await fetch(`${API}/${path}`, { ...init, headers: { 'X-API-KEY': apiKey(), ...(init.headers ?? {}) } });
   const text = await res.text();
-  const data = text ? JSON.parse(text) : {};
   if (!res.ok) {
     console.error('BoldSign', res.status, text);
-    throw new HttpError(502, 'The identity quiz could not be opened. Please try again.');
+    throw new BoldSignError(res.status, text.slice(0, 400));
   }
-  return data;
+  return text ? JSON.parse(text) : {};
 }
 
 function titleCase(name: string): string {
@@ -49,11 +55,52 @@ async function confirmationPdf(name: string, title: string): Promise<Uint8Array>
   return await pdf.save();
 }
 
+// Sends a one-off identity confirmation to an admin's own email so the quiz can be checked end to end.
+async function adminTest(user: User): Promise<string> {
+  const name = String(user.user_metadata?.full_name ?? '') || 'Account Holder';
+  const documentId = await sendConfirmation(name, 'Identity quiz check', user.email ?? '');
+  const params = new URLSearchParams({ documentId, signerEmail: user.email ?? '', redirectUrl: `${APP_URL}#/admin` });
+  const link = await boldsign(`document/getEmbeddedSignLink?${params}`);
+  return link.signLink as string;
+}
+
+async function sendConfirmation(name: string, title: string, email: string): Promise<string> {
+  const form = new FormData();
+  form.append('Title', 'Identity confirmation');
+  form.append('DisableEmails', 'true');
+  form.append('Files', new Blob([await confirmationPdf(name, title)], { type: 'application/pdf' }), 'identity-confirmation.pdf');
+  form.append('Signers', JSON.stringify({
+    name,
+    emailAddress: email,
+    signerType: 'Signer',
+    authenticationType: 'KBA',
+    kbaSettings: { type: 'OncePerDocument', maximumRetryCount: 1, nameMatcher: 'Moderate' },
+    formFields: [{
+      id: 'signature', name: 'signature', fieldType: 'Signature', pageNumber: 1, isRequired: true,
+      bounds: { x: 72, y: 270, width: 258, height: 40 },
+    }],
+  }));
+  const sent = await boldsign('document/send', { method: 'POST', body: form });
+  return sent.documentId as string;
+}
+
 serve(async (req, body) => {
   const user = await caller(req);
-  const requestId = uuid(body.request_id);
   const action = String(body.action ?? '');
   const db = admin();
+
+  if (action === 'admin-test') {
+    const { data: profile } = await db.from('profiles').select('roles').eq('id', user.id).single();
+    if (!profile?.roles?.includes('admin')) throw new HttpError(403, 'Admins only.');
+    try {
+      return json(req, { url: await adminTest(user) });
+    } catch (error) {
+      if (error instanceof BoldSignError) throw new HttpError(502, `BoldSign ${error.upstreamStatus}: ${error.detail}`);
+      throw error;
+    }
+  }
+
+  const requestId = uuid(body.request_id);
 
   const { data: request } = await db.from('requests').select('id, signer_id, status, title').eq('id', requestId).single();
   if (!request || request.signer_id !== user.id) throw new HttpError(404, 'Document not found.');
@@ -91,23 +138,7 @@ serve(async (req, body) => {
       if (check.quiz_attempts >= MAX_ATTEMPTS) throw new HttpError(409, 'No quiz attempts remain for this document.');
       const name = titleCase(String(check.id_data?.full_name ?? '')) || String(user.user_metadata?.full_name ?? '');
       if (!name || !user.email) throw new HttpError(409, 'Your name and email are needed for the identity quiz.');
-      const form = new FormData();
-      form.append('Title', 'Identity confirmation');
-      form.append('DisableEmails', 'true');
-      form.append('Files', new Blob([await confirmationPdf(name, request.title)], { type: 'application/pdf' }), 'identity-confirmation.pdf');
-      form.append('Signers', JSON.stringify({
-        name,
-        emailAddress: user.email,
-        signerType: 'Signer',
-        authenticationType: 'KBA',
-        kbaSettings: { type: 'OncePerDocument', maximumRetryCount: 1, nameMatcher: 'Moderate' },
-        formFields: [{
-          id: 'signature', name: 'signature', fieldType: 'Signature', pageNumber: 1, isRequired: true,
-          bounds: { x: 72, y: 270, width: 258, height: 40 },
-        }],
-      }));
-      const sent = await boldsign('document/send', { method: 'POST', body: form });
-      documentId = sent.documentId as string;
+      documentId = await sendConfirmation(name, request.title, user.email);
       await db.from('identity_checks').update({
         quiz_reference: documentId,
         quiz_attempts: check.quiz_attempts + 1,
