@@ -1,5 +1,5 @@
 // Notary: apply, profile with seal and signature, availability, queue, journal and earnings.
-import { supabase, loadProfile, must, rpc, upload } from '../lib/supa.js';
+import { supabase, loadProfile, must, rpc, upload, callFunction } from '../lib/supa.js';
 import { h, mount, field, input, busy, toast, badge, when, money } from '../lib/ui.js';
 import { signaturePad } from '../lib/sigpad.js';
 
@@ -85,16 +85,52 @@ export async function notaryApply() {
     await profileForm(profile, null, states))));
 }
 
+// Payout account status with buttons to set it up, finish it, or open the payout dashboard.
+function payoutPanel(notary) {
+  const box = h('div', { class: 'panel stack' });
+  const redirect = (action) => async (event) => {
+    await busy(event.currentTarget, async () => {
+      const { url } = await callFunction('payouts', { action });
+      location.assign(url);
+    });
+  };
+  function render(enabled, started) {
+    if (enabled) {
+      box.replaceChildren(
+        h('h3', {}, 'Payouts are on'),
+        h('p', { class: 'muted' }, 'Your share of each paid notarization is sent to your bank account through Stripe.'),
+        h('div', {}, h('button', { type: 'button', class: 'btn', onclick: redirect('dashboard') }, 'View payouts and bank details')));
+    } else {
+      box.replaceChildren(
+        h('h3', {}, started ? 'Finish setting up payouts' : 'Set up payouts'),
+        h('p', { class: 'muted' }, 'We pay your share of each notarization to your bank account through Stripe. Stripe asks for your identity and bank details; we never see them.'),
+        h('div', {}, h('button', { type: 'button', class: 'btn btn-accent', onclick: redirect('onboard') }, started ? 'Continue with Stripe' : 'Set up payouts with Stripe')));
+    }
+  }
+  render(notary.payouts_enabled, Boolean(notary.stripe_account_id));
+  const returning = new URLSearchParams(location.hash.split('?')[1] || '').get('payouts');
+  if (notary.stripe_account_id && (returning || !notary.payouts_enabled)) {
+    callFunction('payouts', { action: 'refresh' }).then((result) => {
+      render(result.payouts_enabled, true);
+      if (result.transferred) toast(`${result.transferred} pending payout${result.transferred === 1 ? '' : 's'} sent.`);
+      else if (returning === 'done' && !result.payouts_enabled) toast('Stripe still needs a few details before payouts can start.');
+    }).catch((error) => toast(error.message, true));
+  }
+  return box;
+}
+
 export async function notaryHome() {
   const profile = await loadProfile();
   const notary = await must(supabase.from('notaries').select('*').eq('user_id', profile.id).single());
   const rule = await must(supabase.from('state_rules').select('*').eq('state', notary.commission_state).single());
   const active = await must(supabase.from('requests').select('id,title').eq('notary_id', profile.id).eq('status', 'in_session'));
   const journal = await must(supabase.from('journal_entries').select('*').eq('notary_id', profile.id).order('performed_at', { ascending: false }).limit(200));
-  const payments = await must(supabase.from('payments').select('notary_share_cents,status,paid_at,request_id,requests!inner(notary_id)')
+  const payments = await must(supabase.from('payments').select('notary_share_cents,status,paid_at,transfer_id,request_id,requests!inner(notary_id)')
     .eq('requests.notary_id', profile.id));
-  const earned = payments.filter((p) => p.status === 'paid').reduce((sum, p) => sum + p.notary_share_cents, 0);
-  const owed = payments.filter((p) => p.status === 'open').reduce((sum, p) => sum + p.notary_share_cents, 0);
+  const sum = (rows) => rows.reduce((total, p) => total + p.notary_share_cents, 0);
+  const earned = sum(payments.filter((p) => p.transfer_id));
+  const pending = sum(payments.filter((p) => p.status === 'paid' && !p.transfer_id));
+  const owed = sum(payments.filter((p) => p.status === 'open'));
 
   const queueCount = h('strong', {}, '…');
   const refresh = async () => { queueCount.textContent = String(await rpc('queue_size').catch(() => 0)); };
@@ -133,7 +169,9 @@ export async function notaryHome() {
     h('div', { class: 'grid-cols' },
       h('div', { class: 'stat' }, queueCount, h('span', {}, 'signers waiting for you')),
       h('div', { class: 'stat' }, h('strong', {}, money(earned)), h('span', {}, 'paid out to you')),
+      h('div', { class: 'stat' }, h('strong', {}, money(pending)), h('span', {}, 'ready to pay out')),
       h('div', { class: 'stat' }, h('strong', {}, money(owed)), h('span', {}, 'awaiting signer payment'))),
+    payoutPanel(notary),
     h('label', { class: 'row' }, availability, 'Available for sessions'),
     quizNote,
     active.length ? h('p', {}, 'Open session: ', active.map((r) => h('a', { href: `#/session/${r.id}` }, r.title))) : take);

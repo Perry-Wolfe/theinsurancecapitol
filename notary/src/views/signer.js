@@ -188,7 +188,7 @@ async function verifyView(request) {
       })),
     field('Where are you right now?', whereInput, 'needed for the notary journal'),
     h('label', { class: 'row', for: 'consent' }, consent,
-      h('span', {}, 'I agree that my ID photos and a short video selfie are used to confirm my identity for this notarization. Face data is used only for this check and deleted within 30 days. The notary keeps a journal entry and session recording as the law requires.')),
+      h('span', {}, 'I agree that my ID photos and a short video selfie are used to confirm my identity for this notarization. Face data is used only for this check and deleted within 30 days. The notary keeps a journal entry and session recording as the law requires. '), h('a', { href: '/notary/terms', target: '_blank', rel: 'noopener' }, 'Terms'), ' · ', h('a', { href: '/notary/privacy', target: '_blank', rel: 'noopener' }, 'Privacy')),
     h('div', { class: 'row' }, next, h('a', { class: 'text-link', href: '#/' }, 'Finish later')));
 
   next.addEventListener('click', () => {

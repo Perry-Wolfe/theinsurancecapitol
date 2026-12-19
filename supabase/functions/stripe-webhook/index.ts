@@ -1,5 +1,6 @@
 // Stripe calls this when a Checkout payment completes; the document then unlocks for download.
 import { admin } from '../_shared/common.ts';
+import { payNotary, stripe } from '../_shared/stripe.ts';
 
 async function validSignature(payload: string, header: string, secret: string): Promise<boolean> {
   const parts = Object.fromEntries(header.split(',').map((p) => p.split('=') as [string, string]));
@@ -33,8 +34,19 @@ Deno.serve(async (req) => {
           return new Response('Amount mismatch', { status: 400 });
         }
         const now = new Date().toISOString();
-        await db.from('payments').update({ status: 'paid', paid_at: now }).eq('id', payment.id);
+        let chargeId: string | null = null;
+        if (session.payment_intent) {
+          try {
+            const intent = await stripe('GET', `payment_intents/${session.payment_intent}`);
+            chargeId = typeof intent.latest_charge === 'string' ? intent.latest_charge : intent.latest_charge?.id ?? null;
+          } catch (error) {
+            console.error('Could not read the payment intent', session.payment_intent, error);
+          }
+        }
+        await db.from('payments').update({ status: 'paid', paid_at: now, charge_id: chargeId }).eq('id', payment.id);
         await db.from('requests').update({ status: 'completed', completed_at: now }).eq('id', requestId).eq('status', 'notarized');
+        // The notary's share goes out now if their payout account is ready, otherwise when they finish setting it up.
+        await payNotary(db, payment.id);
       }
     }
   }

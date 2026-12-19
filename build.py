@@ -528,7 +528,77 @@ NOTARY = f"""<section class="notary-hero"><div class="wrap">
 <details><summary>How is my identity verified?</summary><p>You photograph the front and back of your ID and take a short live selfie. The photos are compared to confirm you are the person on the ID, and the notary confirms it again on video. Where state law also requires identity questions, you answer a short quiz.</p></details>
 <details><summary>What happens to my ID photos?</summary><p>They are used only to verify you for this notarization, kept private, and deleted on a fixed schedule. The notary keeps the journal and recording the law requires.</p></details>
 <details><summary>¿Puedo notarizar en español?</summary><p>Sí. Avísenos y le asignamos un notario que hable español cuando haya uno disponible.</p></details>
+<p class="muted"><a href="/notary/terms">Terms of service</a> · <a href="/notary/privacy">Notary privacy policy</a></p>
 </div></div></section>{CTA}"""
+
+NOTARY_EMAIL = 'notary' + '@' + 'carcapitol.com'
+
+NOTARY_TERMS = f'''<section class="page-head"><div class="wrap"><h1>Terms of service</h1><p>Insurance Capitol &amp; Notary online notarization. Effective December 19, 2026.</p></div></section>
+<section class="section"><div class="wrap prose">
+  <h2>Who we are</h2>
+  <p>Insurance Capitol &amp; Notary is an online notarization platform operated by Mesa Motors LLC d/b/a Insurance Capitol, {ADDRESS} ("we", "us"). We provide the software, identity checks, video session, document storage and payment processing. Each notarial act is performed by an independent notary public who holds an active commission and online notary authorization from their state. The notary, not the platform, decides whether to perform a notarization and is responsible for it under their state's law.</p>
+  <h2>Accounts</h2>
+  <p>You must be at least 18 years old and give accurate information. Keep your password private; you are responsible for activity on your account. One account may hold several roles, such as signer, notary, insurance agent or administrator, and each role sees only what it needs.</p>
+  <h2>Signers</h2>
+  <ul>
+    <li>You may only notarize documents you are entitled to sign, using your own valid, unexpired government photo ID.</li>
+    <li>You must be signing willingly, understand the document, and not be under the influence of anything that affects your judgment.</li>
+    <li>You must state truthfully where you are physically located during the session.</li>
+    <li>You consent to identity verification using photos of your ID and a live video selfie, to any identity questions the notary's state requires, and to the audio and video recording of the session.</li>
+    <li>The notary may refuse or stop a notarization at any time, including when identity cannot be confirmed, the signer appears confused or pressured, or the document is incomplete.</li>
+  </ul>
+  <h2>What a notarization is not</h2>
+  <p>A notary confirms identity and willingness to sign. Neither the notary nor the platform reviews your document for legal effect, gives legal advice, or guarantees that a particular recipient will accept an online notarization. Ask the recipient first if you are unsure.</p>
+  <h2>Fees and payment</h2>
+  <p>The fee is shown before the session starts and does not exceed the maximum allowed by the notary's state. Nothing is charged until the document is notarized; the finished document unlocks for download once payment is complete. Payments are processed by Stripe. Because the service has been performed once a document is notarized, fees are not refundable except where the notarization contains an error we or the notary caused, in which case we will correct it or refund the fee.</p>
+  <h2>Notaries</h2>
+  <ul>
+    <li>Notaries apply through the platform and are approved by us after review of their commission, online notary authorization, electronic seal and digital certificate. We may suspend or remove a notary at any time.</li>
+    <li>Notaries are independent contractors, not employees, and must keep their commission, bond, authorization, seal and certificate current and follow their state's law for every act.</li>
+    <li>Notaries receive the share of each paid notarization stated in their approval, paid through Stripe to the bank account they connect. Notaries are responsible for their own taxes.</li>
+    <li>The platform keeps the journal and session recording on the notary's behalf for the period the notary's state requires. Notaries may request copies at any time.</li>
+  </ul>
+  <h2>Acceptable use</h2>
+  <p>Do not use the platform to commit fraud, impersonate anyone, notarize a document for someone who is not present, interfere with the service, or break any law. We may report suspected fraud to law enforcement and the notary's commissioning authority.</p>
+  <h2>Records</h2>
+  <p>We keep session recordings, journal entries and notarized documents as described in our <a href="/notary/privacy">notary privacy policy</a>, including for the retention periods state law requires. You may download your notarized document at any time while it is stored.</p>
+  <h2>Limits of liability</h2>
+  <p>The platform is provided as available. To the extent the law allows, our total liability for any claim relating to a notarization is limited to the fee you paid for it, and we are not liable for indirect or consequential losses, including a recipient's refusal to accept a document. Nothing here limits a notary's own duties or bond under state law.</p>
+  <h2>Governing law</h2>
+  <p>These terms are governed by Texas law. Disputes will be resolved in the state or federal courts located in El Paso County, Texas, except where the notary's state law requires otherwise.</p>
+  <h2>Changes and contact</h2>
+  <p>We may update these terms and will post the new effective date here. Questions: <a href="mailto:{NOTARY_EMAIL}">{NOTARY_EMAIL}</a>, <a href="{PHONE_HREF}">{PHONE}</a>, or {ADDRESS}.</p>
+</div></section>'''
+
+NOTARY_PRIVACY = f'''<section class="page-head"><div class="wrap"><h1>Notary privacy policy</h1><p>How Insurance Capitol &amp; Notary handles information for online notarizations. Effective December 19, 2026.</p></div></section>
+<section class="section"><div class="wrap prose">
+  <h2>What we collect</h2>
+  <ul>
+    <li><b>Account:</b> name, email address, phone number if you give one, and your sign-in details.</li>
+    <li><b>Documents:</b> the files you upload, the signatures and marks placed on them, and the finished notarized document.</li>
+    <li><b>Identity verification:</b> photos of the front and back of your ID, the data printed in your ID's barcode (name, address, date of birth, ID number and expiration), a short live video selfie, and the result of the face match and liveness check. In states that require it, the result of an identity quiz.</li>
+    <li><b>Session:</b> the audio and video recording of your session with the notary, and the location you state.</li>
+    <li><b>Notary journal:</b> the entry state law requires, including date, type of act, document title, your name and address, how you were identified, the last four characters of your ID number, and the fee.</li>
+    <li><b>Payments:</b> handled by Stripe. We receive the payment status and amount, never your full card number.</li>
+    <li><b>Notaries:</b> commission details, seal image, signature, business address, and payout status. Bank and tax details are collected by Stripe, not by us.</li>
+  </ul>
+  <h2>How face matching works</h2>
+  <p>The comparison between your ID photo and your selfie runs in your own browser. We store the match score and liveness result, not a biometric template. We do not use your face data for any purpose other than verifying you for the notarization you started.</p>
+  <h2>How long we keep it</h2>
+  <ul>
+    <li>ID photos and selfie images: deleted automatically 30 days after the identity check.</li>
+    <li>Session recordings and journal entries: kept for the period the notary's state requires, currently 5 years for Texas notaries and 10 years for Florida and Michigan notaries, then deleted.</li>
+    <li>Notarized documents and account details: kept while your account is open so you can download them again, or until you ask us to delete them, except where the law requires us to keep a record.</li>
+  </ul>
+  <h2>Who sees it</h2>
+  <p>The notary assigned to your session sees your document, ID photos and identity results for that session only. Our administrators see what they need to operate and audit the service. We share information with the service providers that run the platform: Supabase (database, storage and sign-in), Netlify (website hosting), Stripe (payments) and Google (email delivery), and with a state commissioning authority, court or law enforcement when the law requires. If you check the box asking about insurance, a licensed Insurance Capitol agent may contact you. We do not sell your information.</p>
+  <h2>Security</h2>
+  <p>Data is encrypted in transit and stored in private, access-controlled storage. Each account can reach only its own records. Notarized documents are digitally signed so any later change is detectable.</p>
+  <h2>Your choices</h2>
+  <p>You can ask for a copy of your information, a correction, or deletion of anything the law does not require us to keep. Write to <a href="mailto:{NOTARY_EMAIL}">{NOTARY_EMAIL}</a> from the email on your account.</p>
+  <h2>Contact</h2>
+  <p>Insurance Capitol &amp; Notary, {ADDRESS}. <a href="{PHONE_HREF}">{PHONE}</a>. See also our <a href="/notary/terms">terms of service</a> and our <a href="/privacy">insurance privacy policy</a>.</p>
+</div></section>'''
 
 NOT_FOUND = f'''<section class="section">
   <div class="wrap prose">
@@ -581,9 +651,13 @@ def main():
          CONTACT)
     page('thank-you.html', 'Thank you | Insurance Capitol', 'Your request was received.', THANKS, active='index.html')
     page('privacy.html', 'Privacy | Insurance Capitol', 'How Insurance Capitol handles your information.', PRIVACY, active='index.html')
+    page('notary/terms.html', 'Terms of service | Insurance Capitol & Notary',
+         'Terms of service for online notarization through Insurance Capitol & Notary.', NOTARY_TERMS, active='notary.html', path='/notary/terms')
+    page('notary/privacy.html', 'Notary privacy policy | Insurance Capitol & Notary',
+         'How Insurance Capitol & Notary handles documents, identity verification, recordings and payments.', NOTARY_PRIVACY, active='notary.html', path='/notary/privacy')
     page('404.html', 'Page not found | Insurance Capitol', 'Page not found.', NOT_FOUND, active='index.html', path='/404')
 
-    pages = ['', 'auto', 'home-insurance', 'commercial', 'trucking', 'notary', 'dealers', 'customer-service', 'contact', 'privacy', 'apply']
+    pages = ['', 'auto', 'home-insurance', 'commercial', 'trucking', 'notary', 'dealers', 'customer-service', 'contact', 'privacy', 'notary/terms', 'notary/privacy', 'apply']
     pages += [app['path'].lstrip('/') for app in APPLICATIONS]
     with open(os.path.join(OUT, 'sitemap.xml'), 'w') as f:
         f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')

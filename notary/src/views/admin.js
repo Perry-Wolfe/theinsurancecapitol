@@ -1,5 +1,5 @@
 // Admin: notary approvals, account roles, requests, payments and state settings.
-import { supabase, must, rpc } from '../lib/supa.js';
+import { supabase, must, rpc, callFunction } from '../lib/supa.js';
 import { h, mount, busy, toast, badge, when, money, input } from '../lib/ui.js';
 
 const ROLES = [['signer', 'Signer'], ['notary', 'Notary'], ['agent', 'Insurance sales'], ['admin', 'Admin']];
@@ -78,16 +78,28 @@ async function paymentsTab() {
   const paid = rows.filter((p) => p.status === 'paid');
   const gross = paid.reduce((s, p) => s + p.amount_cents, 0);
   const share = paid.reduce((s, p) => s + p.notary_share_cents, 0);
+  const unsent = paid.filter((p) => !p.transfer_id && p.notary_share_cents > 0);
+  const settle = h('button', { type: 'button', class: 'btn' }, 'Send pending payouts');
+  settle.addEventListener('click', () => busy(settle, async () => {
+    const result = await callFunction('payouts', { action: 'settle' });
+    toast(`Sent ${result.transferred}. Waiting on notary payout setup: ${result.waiting_for_notary}. Failed: ${result.failed}.`, result.failed > 0);
+  }));
+  const payout = (p) => {
+    if (p.transfer_id) return `Sent ${when(p.transferred_at)}`;
+    if (p.status !== 'paid' || p.notary_share_cents <= 0) return '';
+    return p.transfer_error ? `Failed: ${p.transfer_error}` : 'Waiting';
+  };
   return h('div', { class: 'stack' },
     h('div', { class: 'grid-cols' },
       h('div', { class: 'stat' }, h('strong', {}, money(gross)), h('span', {}, 'collected')),
-      h('div', { class: 'stat' }, h('strong', {}, money(share)), h('span', {}, 'owed to notaries')),
+      h('div', { class: 'stat' }, h('strong', {}, money(share)), h('span', {}, 'notary share')),
       h('div', { class: 'stat' }, h('strong', {}, money(gross - share)), h('span', {}, 'kept by the platform'))),
+    unsent.length ? h('div', { class: 'row' }, h('span', { class: 'muted' }, `${unsent.length} notary payout${unsent.length === 1 ? '' : 's'} not sent yet.`), settle) : null,
     h('div', { class: 'table-scroll' }, h('table', { class: 'data' },
-      h('thead', {}, h('tr', {}, ['Document', 'Amount', 'Notary share', 'Status', 'Paid'].map((t) => h('th', {}, t)))),
+      h('thead', {}, h('tr', {}, ['Document', 'Amount', 'Notary share', 'Status', 'Paid', 'Notary payout'].map((t) => h('th', {}, t)))),
       h('tbody', {}, rows.map((p) => h('tr', {},
         h('td', {}, p.requests ? p.requests.title : ''), h('td', {}, money(p.amount_cents)), h('td', {}, money(p.notary_share_cents)),
-        h('td', {}, p.status), h('td', {}, when(p.paid_at))))))));
+        h('td', {}, p.status), h('td', {}, when(p.paid_at)), h('td', {}, payout(p))))))));
 }
 
 async function statesTab() {

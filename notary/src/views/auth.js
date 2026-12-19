@@ -18,6 +18,9 @@ export function authView(returnPath) {
         type: 'password', required: true, minlength: 10,
         autocomplete: signup ? 'new-password' : 'current-password',
       }), signup ? 'at least 10 characters' : null),
+      signup ? h('p', { class: 'muted' }, 'By creating an account you agree to the ',
+        h('a', { href: '/notary/terms', target: '_blank', rel: 'noopener' }, 'terms of service'), ' and ',
+        h('a', { href: '/notary/privacy', target: '_blank', rel: 'noopener' }, 'privacy policy'), '.') : null,
       h('button', { class: 'btn btn-accent btn-block', type: 'submit' }, signup ? 'Create account' : 'Sign in'));
 
     form.addEventListener('submit', (event) => {
