@@ -86,6 +86,14 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
   const target = r2();
   if (!target) return new Response(JSON.stringify({ skipped: 'backup storage is not configured' }), { status: 503 });
+  const body = await req.json().catch(() => ({}));
+  if (body?.check === true) {
+    // Connection check: lists at most one object without copying anything.
+    const res = await target.client.fetch(`${target.base}?list-type=2&max-keys=1`);
+    return new Response(JSON.stringify({ connected: res.ok, status: res.status }), {
+      status: res.ok ? 200 : 502, headers: { 'Content-Type': 'application/json' },
+    });
+  }
   const db = admin();
 
   const { data: due, error } = await db.from('journal_entries')
