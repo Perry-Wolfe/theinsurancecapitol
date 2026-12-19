@@ -30,10 +30,15 @@ function wrapText(text, font, size, width) {
   return lines;
 }
 
-export function certificateText({ form, details, state, signerName, notaryName, date, county }) {
+function joinNames(names) {
+  if (names.length <= 2) return names.join(' and ');
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+export function certificateText({ form, details, state, signerNames, notaryName, date, county }) {
   const when = date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
   const venue = `State of ${state}\nCounty of ${county}`;
-  const body = certificateBody(form, details, signerName, when);
+  const body = certificateBody(form, details, joinNames(signerNames), when, signerNames.length > 1);
   return `${venue}\n\n${body}\n\nThis notarial act was an online notarization performed by means of audio-video communication. ${notaryName}, Notary Public, State of ${state}.`;
 }
 

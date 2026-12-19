@@ -88,7 +88,7 @@ export async function notaryApply() {
 // Payout account status with buttons to set it up, finish it, or open the payout dashboard.
 function payoutPanel(notary) {
   const box = h('div', { class: 'panel stack' });
-  const rate = h('p', {}, `You earn ${money(notary.payout_cents ?? 1000)} per notarization, plus ${money(notary.payout_additional_cents ?? 400)} for each additional seal on the same document.`);
+  const rate = h('p', {}, `You earn ${money(notary.payout_cents ?? 1000)} per notarization, plus ${money(notary.payout_additional_cents ?? 400)} for each additional seal and ${money(notary.payout_signer_cents ?? 300)} for each additional signer on the same document.`);
   const redirect = (action) => async (event) => {
     await busy(event.currentTarget, async () => {
       const { url } = await callFunction('payouts', { action });

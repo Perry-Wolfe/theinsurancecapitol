@@ -1,6 +1,6 @@
 // Identity quiz (knowledge-based authentication) through BoldSign. The signer answers questions drawn from
 // public records on BoldSign's page, then signs a one-page identity confirmation. A completed signature
-// means the quiz was passed; the request then joins the notary queue.
+// means the quiz was passed. Once every signer on the document has passed, it joins the notary queue.
 import { PDFDocument, StandardFonts, rgb } from 'npm:pdf-lib@1.17.1';
 import type { User } from 'npm:@supabase/supabase-js@2.49.4';
 import { admin, APP_URL, caller, HttpError, json, serve, uuid } from '../_shared/common.ts';
@@ -115,8 +115,12 @@ serve(async (req, body) => {
   const requestId = uuid(body.request_id);
 
   const { data: request } = await db.from('requests').select('id, signer_id, status, title').eq('id', requestId).single();
-  if (!request || request.signer_id !== user.id) throw new HttpError(404, 'Document not found.');
-  const { data: check } = await db.from('identity_checks').select('*').eq('request_id', requestId).single();
+  if (!request) throw new HttpError(404, 'Document not found.');
+  if (request.signer_id !== user.id) {
+    const { data: coSigner } = await db.from('co_signers').select('id').eq('request_id', requestId).eq('user_id', user.id).maybeSingle();
+    if (!coSigner) throw new HttpError(404, 'Document not found.');
+  }
+  const { data: check } = await db.from('identity_checks').select('*').eq('request_id', requestId).eq('signer_id', user.id).maybeSingle();
   if (!check || check.result !== 'passed') throw new HttpError(409, 'Finish the photo and selfie check first.');
   if (check.quiz_status === 'passed') return json(req, { status: 'passed' });
   if (request.status !== 'verifying') throw new HttpError(409, 'This document is past identity verification.');
@@ -128,7 +132,8 @@ serve(async (req, body) => {
     if (signer.status === 'Completed' || doc.status === 'Completed') {
       const now = new Date().toISOString();
       await db.from('identity_checks').update({ quiz_status: 'passed', decided_at: now }).eq('id', check.id);
-      await db.from('requests').update({ status: 'queued', queued_at: now }).eq('id', requestId).eq('status', 'verifying');
+      const { error: queueError } = await db.rpc('queue_if_ready', { p_request: requestId });
+      if (queueError) throw queueError;
       return json(req, { status: 'passed' });
     }
     if (signer.isAuthenticationFailed) {

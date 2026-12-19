@@ -3,7 +3,7 @@ import { supabase, loadProfile, clearProfile, hasRole } from './lib/supa.js';
 import { h, mount, toast, errorText } from './lib/ui.js';
 import { authView, resetView } from './views/auth.js';
 import { accountView } from './views/account.js';
-import { signerHome, startRequest, requestView } from './views/signer.js';
+import { signerHome, startRequest, requestView, joinView } from './views/signer.js';
 import { sessionView } from './views/session.js';
 import { notaryApply, notaryHome } from './views/notary.js';
 import { agentHome } from './views/agent.js';
@@ -13,6 +13,7 @@ const routes = [
   [/^\/$/, home],
   [/^\/start$/, startRequest],
   [/^\/request\/([0-9a-f-]{36})$/, requestView],
+  [/^\/join\/([0-9a-f-]{36})$/, joinView],
   [/^\/session\/([0-9a-f-]{36})$/, sessionView],
   [/^\/notary\/apply$/, notaryApply],
   [/^\/notary$/, notaryHome, 'notary'],

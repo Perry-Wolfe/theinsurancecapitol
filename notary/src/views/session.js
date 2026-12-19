@@ -28,12 +28,37 @@ export async function sessionView(id) {
 
   const notary = await must(supabase.from('notaries').select('*').eq('user_id', request.notary_id).single());
   const rules = await must(supabase.from('state_rules').select('*').eq('state', request.state).single());
+  const coSigners = await must(supabase.from('co_signers').select('full_name,user_id').eq('request_id', id));
+  const signerIds = [request.signer_id, ...coSigners.map((c) => c.user_id).filter(Boolean)];
 
-  const remoteVideo = h('video', { autoplay: true, playsinline: true });
   const localVideo = h('video', { class: 'self', autoplay: true, muted: true, playsinline: true });
-  const connection = h('span', { class: 'label' }, 'Connecting…');
+  const remoteGrid = h('div', { class: 'remote-grid', 'data-count': '0' });
+  const connection = h('span', { class: 'label' }, 'Waiting for the others to join…');
   const side = h('div', { class: 'room-side' },
-    h('div', { class: 'room-video' }, remoteVideo, localVideo, connection));
+    h('div', { class: 'room-video' }, remoteGrid, localVideo, connection));
+  // One tile per other participant, keyed by account id.
+  const tiles = new Map();
+  function tileFor(peerId) {
+    let tile = tiles.get(peerId);
+    if (!tile) {
+      const video = h('video', { autoplay: true, playsinline: true });
+      const label = h('span', { class: 'label' }, 'Connecting…');
+      tile = { el: h('div', { class: 'room-tile' }, video, label), video, label, name: '', stream: null };
+      tiles.set(peerId, tile);
+      remoteGrid.append(tile.el);
+      remoteGrid.dataset.count = String(tiles.size);
+      connection.hidden = true;
+    }
+    return tile;
+  }
+  function removeTile(peerId) {
+    const tile = tiles.get(peerId);
+    if (!tile) return;
+    tile.el.remove();
+    tiles.delete(peerId);
+    remoteGrid.dataset.count = String(tiles.size);
+    connection.hidden = tiles.size > 0;
+  }
 
   const viewer = await renderDocument(original, (page, x, y, aspect) => {
     if (!pendingMark) return;
@@ -48,15 +73,18 @@ export async function sessionView(id) {
   const docPane = h('div', { class: 'room-doc' }, viewer.el);
 
   let room;
-  let remoteStream = null;
   let localStream = null;
   let recorder = null;
 
-  // The notary's browser records the whole session once both cameras are live.
+  // The notary's browser records the whole session once the notary and at least one signer are live.
   function maybeRecord() {
-    if (isNotary && !recorder && localStream && remoteStream) {
-      recorder = recordSession(localVideo, remoteVideo, localStream, remoteStream);
+    if (!isNotary || !localStream) return;
+    const streams = [...tiles.values()].map((t) => t.stream).filter(Boolean);
+    if (!recorder && streams.length) {
+      recorder = recordSession(() => [...[...tiles.values()].map((t) => t.video), localVideo]);
+      recorder.addStream(localStream);
     }
+    if (recorder) streams.forEach((stream) => recorder.addStream(stream));
   }
 
   async function setMarks(next, share) {
@@ -102,12 +130,18 @@ export async function sessionView(id) {
   const controls = h('div', { class: 'panel stack' });
 
   if (isNotary) {
-    const check = await must(supabase.from('identity_checks').select('*').eq('request_id', id).single());
-    const signerProfile = await must(supabase.from('profiles').select('full_name,email,phone').eq('id', request.signer_id).single());
-    const images = await Promise.all([check.id_front_path, check.id_back_path, check.selfie_path].filter(Boolean)
-      .map(async (p) => URL.createObjectURL(await download('identity', p))));
-    const confirmBox = h('input', { type: 'checkbox', id: 'confirm-signer' });
-    const finishBtn = h('button', { type: 'button', class: 'btn btn-accent', disabled: true }, 'Seal and finish');
+    const checks = await must(supabase.from('identity_checks').select('*').eq('request_id', id));
+    const profiles = await must(supabase.from('profiles').select('id,full_name,email').in('id', signerIds));
+    const signers = await Promise.all(signerIds.map(async (signerId) => {
+      const check = checks.find((c) => c.signer_id === signerId);
+      if (!check) throw new Error('A signer on this document has no identity check.');
+      const images = await Promise.all([check.id_front_path, check.id_back_path, check.selfie_path].filter(Boolean)
+        .map(async (p) => URL.createObjectURL(await download('identity', p))));
+      return { id: signerId, check, images, profile: profiles.find((p) => p.id === signerId) || {} };
+    }));
+    const confirmed = new Set(signers.filter((s) => s.check.notary_confirmed_at).map((s) => s.id));
+    const signerNames = signers.map((s) => s.check.id_data.full_name);
+    const finishBtn = h('button', { type: 'button', class: 'btn btn-accent', disabled: confirmed.size < signers.length }, 'Seal and finish');
     const p12 = h('input', { type: 'file', accept: '.p12,.pfx,application/x-pkcs12' });
     const pass = input('passphrase', { type: 'password', autocomplete: 'off' });
     const instrumentDate = input('instrument_date', { type: 'date', required: true });
@@ -115,21 +149,39 @@ export async function sessionView(id) {
     const granteeAddress = input('grantee_address', { autocomplete: 'off' });
     const landCounty = input('land_county', { autocomplete: 'off' });
 
-    confirmBox.addEventListener('change', async () => {
-      if (!confirmBox.checked) return;
-      try {
-        await rpc('confirm_signer', { p_request: id });
-        confirmBox.disabled = true;
-        finishBtn.disabled = false;
-        room.send({ type: 'notice', text: 'The notary confirmed your identity.' });
-      } catch (error) {
-        confirmBox.checked = false;
-        toast(errorText(error), true);
-      }
+    const signerCards = signers.map((signer, index) => {
+      const { check } = signer;
+      const box = h('input', { type: 'checkbox', id: `confirm-${signer.id}`, checked: confirmed.has(signer.id), disabled: confirmed.has(signer.id) });
+      box.addEventListener('change', async () => {
+        if (!box.checked) return;
+        try {
+          await rpc('confirm_signer', { p_request: id, p_signer: signer.id });
+          box.disabled = true;
+          confirmed.add(signer.id);
+          finishBtn.disabled = confirmed.size < signers.length;
+          room.send({ type: 'notice', to: signer.id, text: 'The notary confirmed your identity.' });
+        } catch (error) {
+          box.checked = false;
+          toast(errorText(error), true);
+        }
+      });
+      return h('div', { class: 'signer-card stack' },
+        h('h3', {}, signers.length > 1 ? `Signer ${index + 1} of ${signers.length}` : 'Signer'),
+        h('p', {}, h('strong', {}, check.id_data.full_name), h('br'),
+          `${check.id_data.id_type}, ${check.id_data.issuer}, ending ${check.id_data.id_last4}, expires ${check.id_data.expires} (do not write the ID number in your journal)`, h('br'),
+          `Born ${check.id_data.birth_date || 'not on barcode'}`, h('br'),
+          `Located: ${check.signer_location || (index === 0 ? request.signer_location : '')}`, h('br'), signer.profile.email || ''),
+        h('div', { class: 'grid-cols' }, signer.images.map((src) => h('img', { class: 'id-preview', src, alt: 'Identity photo' }))),
+        h('p', { class: 'muted' }, `Automatic face match: ${Math.round((1 - check.face_distance) * 100)}%. Live check ${check.liveness_passed ? 'passed' : 'not passed'}. Identity quiz ${check.quiz_status === 'passed' ? 'passed' : 'not taken'}.`),
+        h('label', { class: 'row', for: `confirm-${signer.id}` }, box,
+          'I compared this signer on video with the ID, and they told me they understand the document and sign it willingly.'),
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'btn btn-outline btn-sm', onclick: () => room.send({ type: 'ask-sign', to: signer.id }) }, 'Ask to sign')));
     });
 
     finishBtn.addEventListener('click', () => busy(finishBtn, async () => {
-      if (!marks.some((m) => m.by === request.signer_id)) throw new Error('The signer has not signed the document yet.');
+      const unsigned = signers.filter((signer) => !marks.some((m) => m.by === signer.id));
+      if (unsigned.length) throw new Error(`Still waiting for a signature from ${unsigned.map((u) => u.check.id_data.full_name).join(' and ')}.`);
       if (!instrumentDate.value) throw new Error('Enter the date written on the document for the journal.');
       if (granteeName.value.trim() && !granteeAddress.value.trim()) throw new Error('Enter the other party\'s address for the journal.');
       if (!p12.files[0]) throw new Error('Choose your digital certificate file.');
@@ -144,7 +196,7 @@ export async function sessionView(id) {
         original,
         marks,
         certificate: certificateText({
-          form: request.certificate_form, details: request.certificate_details, state: rules.name, signerName: check.id_data.full_name,
+          form: request.certificate_form, details: request.certificate_details, state: rules.name, signerNames,
           notaryName: notary.legal_name, date: now, county: notary.county,
         }),
         seal,
@@ -175,7 +227,7 @@ export async function sessionView(id) {
         },
       });
       await room.send({ type: 'done' });
-      toast('Notarized. The signer can now pay and download.');
+      toast('Notarized. The signer who started the request can now pay, and every signer can then download it.');
       location.hash = '#/notary';
     }));
 
@@ -193,20 +245,14 @@ export async function sessionView(id) {
 
     const sealCount = request.seal_count || 1;
     controls.append(
-      h('p', { class: 'note-box' }, sealCount > 1
-        ? `The signer asked for ${sealCount} notarial certificates on this document. Each one is added as its own certificate page with your seal.`
-        : 'The signer asked for one notarial certificate on this document.'),
-      h('h3', {}, 'Signer'),
-      h('p', {}, h('strong', {}, check.id_data.full_name), h('br'),
-        `${check.id_data.id_type}, ${check.id_data.issuer}, ending ${check.id_data.id_last4}, expires ${check.id_data.expires} (do not write the ID number in your journal)`, h('br'),
-        `Born ${check.id_data.birth_date || 'not on barcode'}`, h('br'),
-        `Located: ${request.signer_location}`, h('br'), signerProfile.email),
-      h('div', { class: 'grid-cols' }, images.map((src) => h('img', { class: 'id-preview', src, alt: 'Identity photo' }))),
-      h('p', { class: 'muted' }, `Automatic face match: ${Math.round((1 - check.face_distance) * 100)}%. Live check ${check.liveness_passed ? 'passed' : 'not passed'}.`),
-      h('label', { class: 'row', for: 'confirm-signer' }, confirmBox,
-        'I compared the signer on video with the ID, and the signer told me they understand the document and sign it willingly.'),
+      h('p', { class: 'note-box' }, [
+        signers.length > 1 ? `${signers.length} signers on this document.` : 'One signer on this document.',
+        sealCount > 1
+          ? `The signer asked for ${sealCount} notarial certificates. Each one is added as its own certificate page with your seal.`
+          : 'One notarial certificate.',
+      ].join(' ')),
+      ...signerCards,
       h('div', { class: 'row' },
-        h('button', { type: 'button', class: 'btn btn-outline btn-sm', onclick: () => room.send({ type: 'ask-sign' }) }, 'Ask signer to sign'),
         h('button', { type: 'button', class: 'btn btn-outline btn-sm', onclick: undoMine }, 'Undo my last mark')),
       h('h3', {}, 'Journal details'),
       field('Date on the document', instrumentDate, 'the date the document itself is dated'),
@@ -221,6 +267,7 @@ export async function sessionView(id) {
     controls.append(
       h('h3', {}, 'Your notary'),
       h('p', {}, `${notary.legal_name}, Notary Public, State of ${rules.name}`),
+      signerIds.length > 1 ? h('p', { class: 'muted' }, `${signerIds.length} signers on this document. Each of you signs in your own spot when the notary asks.`) : null,
       h('p', { class: 'muted' }, 'Show your ID to the camera when asked. Sign only when the notary asks you to.'),
       h('div', { class: 'row' },
         h('button', { type: 'button', class: 'btn btn-accent btn-sm', onclick: () => placeSignature('signer_signature') }, 'Sign the document'),
@@ -233,15 +280,20 @@ export async function sessionView(id) {
   room = await openRoom({
     requestId: id,
     userId: profile.id,
-    polite: !isNotary,
-    onRemoteStream: (stream) => {
-      remoteStream = stream;
-      remoteVideo.srcObject = stream;
-      maybeRecord();
+    name: isNotary ? `${notary.legal_name} (notary)` : (profile.full_name || 'Signer'),
+    onPeer: (peerId, update) => {
+      const tile = tileFor(peerId);
+      if (update.name) tile.name = update.name;
+      if (update.stream && tile.stream !== update.stream) {
+        tile.stream = update.stream;
+        tile.video.srcObject = update.stream;
+        maybeRecord();
+      }
+      const state = update.state || (tile.stream ? 'connected' : 'connecting');
+      tile.label.textContent = { connected: tile.name || 'Connected', connecting: 'Connecting…', new: 'Connecting…',
+        disconnected: 'Reconnecting…', failed: 'Connection lost' }[state] || tile.name;
     },
-    onState: (stateName) => {
-      connection.textContent = { connected: isNotary ? 'Signer' : 'Notary', connecting: 'Connecting…', disconnected: 'Reconnecting…', failed: 'Connection lost' }[stateName] || stateName;
-    },
+    onPeerLeft: removeTile,
     onMessage: (msg) => {
       if (msg.type === 'marks') setMarks(msg.marks, false);
       else if (msg.type === 'ask-sign') toast('The notary is ready for your signature. Choose Sign the document.');

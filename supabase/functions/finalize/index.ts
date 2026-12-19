@@ -1,5 +1,5 @@
-// Notary finishes a session: stores the sealed and digitally signed PDF, writes the journal entry,
-// closes the session and opens the signer's payment.
+// Notary finishes a session: stores the sealed and digitally signed PDF, writes a journal entry per signer,
+// closes the session and opens the payment for the signer who started the request.
 import { admin, caller, HttpError, json, serve, sha256Hex, uuid } from '../_shared/common.ts';
 
 serve(async (req, body) => {
@@ -12,7 +12,26 @@ serve(async (req, body) => {
   if (request.status !== 'in_session') throw new HttpError(409, 'This session is already closed.');
 
   const { data: session } = await db.from('sessions').select('*').eq('request_id', requestId).single();
-  if (!session || !session.identity_confirmed_at) throw new HttpError(409, 'Confirm the signer\'s identity first.');
+  if (!session || !session.identity_confirmed_at) throw new HttpError(409, 'Confirm every signer\'s identity first.');
+
+  const { data: coSigners } = await db.from('co_signers').select('user_id').eq('request_id', requestId);
+  const signerIds = [request.signer_id, ...(coSigners ?? []).map((c) => c.user_id as string | null)];
+  if (signerIds.some((s) => !s)) throw new HttpError(409, 'A signer has not joined this document.');
+  const marks = Array.isArray(request.marks) ? request.marks as { by?: string }[] : [];
+  if (!signerIds.every((s) => marks.some((m) => m.by === s))) throw new HttpError(409, 'Every signer must sign the document first.');
+
+  const [{ data: checks }, { data: notary }, { data: rule }] = await Promise.all([
+    db.from('identity_checks').select('*').eq('request_id', requestId),
+    db.from('notaries').select('*').eq('user_id', user.id).single(),
+    db.from('state_rules').select('additional_signer_cents').eq('state', request.state).single(),
+  ]);
+  const signerChecks = signerIds.map((signerId) => {
+    const check = (checks ?? []).find((c) => c.signer_id === signerId);
+    if (!check || check.result !== 'passed' || !check.notary_confirmed_at) {
+      throw new HttpError(409, 'Confirm every signer\'s identity first.');
+    }
+    return check;
+  });
 
   const stagedPath = `${user.id}/outgoing/${requestId}.pdf`;
   if (body.staged_path !== stagedPath) throw new HttpError(400, 'Unexpected document location.');
@@ -51,44 +70,49 @@ serve(async (req, body) => {
   if (putError) throw putError;
   await db.storage.from('notary-files').remove([stagedPath]);
 
-  const [{ data: check }, { data: notary }] = await Promise.all([
-    db.from('identity_checks').select('*').eq('request_id', requestId).single(),
-    db.from('notaries').select('*').eq('user_id', user.id).single(),
-  ]);
-  const id = check.id_data ?? {};
   const now = new Date().toISOString();
-
   const seals = Math.max(1, Number(request.seal_count) || 1);
-  const { error: journalError } = await db.from('journal_entries').insert({
-    notary_id: user.id,
-    request_id: requestId,
-    performed_at: now,
-    act_type: request.act_type,
-    document_title: request.title,
-    instrument_date: instrumentDate,
-    grantee_name: granteeName || null,
-    grantee_address: granteeAddress || null,
-    land_county: landCounty || null,
-    document_sha256: hash,
-    signer_name: id.full_name ?? '',
-    signer_address: id.address ?? null,
-    identity_method: check.quiz_status === 'passed' ? 'Credential analysis, biometric match and identity quiz' : 'Credential analysis and biometric match',
-    id_type: id.id_type ?? null,
-    id_issuer: id.issuer ?? null,
-    id_expires: id.expires ?? null,
-    signer_location: request.signer_location,
-    fee_cents: request.fee_cents ?? 0,
-    seal_count: seals,
-    recording_path: recordingPath,
+  const extraSigners = signerIds.length - 1;
+  const fee = request.fee_cents ?? 0;
+  // The fee is recorded against the signer it was charged for: each added signer's price on their own
+  // entry, and the rest on the first signer's.
+  const signerFee = Math.min(rule?.additional_signer_cents ?? 0, Math.floor(fee / signerIds.length));
+  const rows = signerChecks.map((check, index) => {
+    const id = check.id_data ?? {};
+    return {
+      notary_id: user.id,
+      request_id: requestId,
+      signer_id: check.signer_id,
+      performed_at: now,
+      act_type: request.act_type,
+      document_title: request.title,
+      instrument_date: instrumentDate,
+      grantee_name: granteeName || null,
+      grantee_address: granteeAddress || null,
+      land_county: landCounty || null,
+      document_sha256: hash,
+      signer_name: id.full_name ?? '',
+      signer_address: id.address ?? null,
+      identity_method: check.quiz_status === 'passed' ? 'Credential analysis, biometric match and identity quiz' : 'Credential analysis and biometric match',
+      id_type: id.id_type ?? null,
+      id_issuer: id.issuer ?? null,
+      id_expires: id.expires ?? null,
+      signer_location: check.signer_location ?? (index === 0 ? request.signer_location : null),
+      fee_cents: index === 0 ? fee - signerFee * extraSigners : signerFee,
+      seal_count: seals,
+      recording_path: recordingPath,
+    };
   });
+  const { error: journalError } = await db.from('journal_entries').insert(rows);
   if (journalError) throw journalError;
 
   await db.from('sessions').update({ ended_at: now, recording_path: recordingPath }).eq('request_id', requestId);
-  const fee = request.fee_cents ?? 0;
+  const share = (notary.payout_cents ?? 0) + (seals - 1) * (notary.payout_additional_cents ?? 0)
+    + extraSigners * (notary.payout_signer_cents ?? 0);
   await db.from('payments').upsert({
     request_id: requestId,
     amount_cents: fee,
-    notary_share_cents: Math.min((notary.payout_cents ?? 0) + (seals - 1) * (notary.payout_additional_cents ?? 0), fee),
+    notary_share_cents: Math.min(share, fee),
     status: fee === 0 ? 'paid' : 'open',
     paid_at: fee === 0 ? now : null,
   }, { onConflict: 'request_id' });

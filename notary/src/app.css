@@ -277,6 +277,27 @@ body.app {
   border: 2px solid #fff;
   border-radius: 6px;
 }
+.room-video .remote-grid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: 2px;
+  grid-template-columns: 1fr;
+}
+.room-video .remote-grid[data-count="2"],
+.room-video .remote-grid[data-count="3"],
+.room-video .remote-grid[data-count="4"] {
+  grid-template-columns: 1fr 1fr;
+}
+.room-tile {
+  position: relative;
+  overflow: hidden;
+  background: #000;
+}
+.signer-card {
+  border-top: 1px solid var(--rule);
+  padding-top: 10px;
+}
 .room-video .label {
   position: absolute;
   left: 8px;
@@ -417,5 +438,23 @@ button.text-link:hover {
   }
   .data {
     font-size: 14px;
+  }
+}
+.co-signer-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+.signer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+@media (max-width: 560px) {
+  .co-signer-row {
+    grid-template-columns: 1fr;
   }
 }

@@ -4,11 +4,108 @@ import { supabase, loadProfile, must, rpc, upload, callFunction } from '../lib/s
 import { h, mount, field, input, busy, toast, badge, when, money, steps, sha256Hex, errorText } from '../lib/ui.js';
 
 const MAX_BYTES = 25 * 1024 * 1024;
+const MAX_CO_SIGNERS = 3;
+
+function priceList(rules) {
+  return {
+    first: Math.max(0, ...rules.map((r) => r.fee_cap_cents || 0)),
+    seal: Math.max(0, ...rules.map((r) => r.additional_seal_cents || 0)),
+    signer: Math.max(0, ...rules.map((r) => r.additional_signer_cents || 0)),
+  };
+}
+
+function priceText(prices, seals, coSigners) {
+  const total = prices.first + (seals - 1) * prices.seal + coSigners * prices.signer;
+  const parts = [`${money(prices.first)} for the first seal`];
+  if (seals > 1) parts.push(`${money(prices.seal)} for each of ${seals - 1} more seal${seals > 2 ? 's' : ''}`);
+  if (coSigners) parts.push(`${money(prices.signer)} for each of ${coSigners} more signer${coSigners > 1 ? 's' : ''}`);
+  return parts.length > 1
+    ? `${money(total)} total: ${parts.join(', ')}. You pay after the notarization.`
+    : `${money(total)}. Each additional seal on the same document is ${money(prices.seal)}. You pay after the notarization.`;
+}
+
+function inviteLink(token) {
+  return `${location.origin}${location.pathname}#/join/${token}`;
+}
+
+// Everyone signing the document and how far along each one is. The first signer also gets each
+// invitation link to send, and can add or remove signers until the notary session.
+async function signersPanel(request, profile) {
+  const first = request.signer_id === profile.id;
+  const people = await rpc('request_signers', { p_request: request.id });
+  const open = ['draft', 'verifying'].includes(request.status);
+  const { certificateForm } = await import('../lib/certificates.js');
+  const canAdd = first && open && certificateForm(request.certificate_form).multi && people.length - 1 < MAX_CO_SIGNERS;
+  if (people.length < 2 && !canAdd) return null;
+  const invites = first ? await must(supabase.from('co_signers').select('id,invite_token,email').eq('request_id', request.id)) : [];
+  const panel = h('div', { class: 'panel panel-narrow stack' });
+  const refresh = async () => panel.replaceWith((await signersPanel(request, profile)) || h('div'));
+  const status = (p) => {
+    if (!p.joined) return 'Invitation not accepted yet';
+    if (p.photo_check === 'passed' && p.quiz === 'passed') return 'Identity verified';
+    if (p.photo_check === 'failed' || p.quiz === 'failed') return 'Identity check not passed yet';
+    return 'Verifying identity';
+  };
+  const rows = people.map((p) => {
+    const invite = invites.find((i) => i.id === p.co_signer_id);
+    const actions = [];
+    if (invite && !p.joined) {
+      const link = inviteLink(invite.invite_token);
+      const message = `Please sign "${request.title}" with me in front of an online notary. Open this link to verify your identity and join: ${link}`;
+      actions.push(
+        h('button', { type: 'button', class: 'btn btn-outline btn-sm', onclick: async () => {
+          try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch (_) { window.prompt('Copy this link', link); }
+        } }, 'Copy link'),
+        h('a', { class: 'btn btn-outline btn-sm', href: `mailto:${encodeURIComponent(invite.email)}?subject=${encodeURIComponent(`Sign ${request.title} with me`)}&body=${encodeURIComponent(message)}` }, 'Email'),
+        h('a', { class: 'btn btn-outline btn-sm', href: `sms:?&body=${encodeURIComponent(message)}` }, 'Text'));
+    }
+    if (invite && open) {
+      actions.push(h('button', { type: 'button', class: 'text-link', onclick: (event) => busy(event.currentTarget, async () => {
+        if (!window.confirm(`Remove ${p.full_name} from this document?`)) return;
+        await rpc('remove_co_signer', { p_co_signer: p.co_signer_id });
+        await refresh();
+      }) }, 'Remove'));
+    }
+    return h('li', { class: 'stack' },
+      h('div', {}, h('strong', {}, p.is_me ? `${p.full_name} (you)` : p.full_name), ' · ', h('span', { class: 'muted' }, status(p))),
+      actions.length ? h('div', { class: 'row' }, ...actions) : null);
+  });
+  panel.append(h('h3', {}, 'Signers'), h('ul', { class: 'signer-list' }, ...rows));
+
+  if (canAdd) {
+    const name = input('co_name', { required: true, maxlength: 120, placeholder: 'Full name as on their ID', autocomplete: 'off' });
+    const email = input('co_email', { type: 'email', required: true, maxlength: 254, placeholder: 'Their email', autocomplete: 'off' });
+    const add = h('form', { class: 'co-signer-row' }, name, email, h('button', { class: 'btn btn-outline btn-sm', type: 'submit' }, 'Add signer'));
+    add.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (!add.reportValidity()) return;
+      busy(add.querySelector('button'), async () => {
+        await rpc('add_co_signer', { p_request: request.id, p_name: name.value.trim(), p_email: email.value.trim() });
+        await refresh();
+      });
+    });
+    panel.append(h('p', { class: 'muted' }, 'Need another signer? Each one adds to the price shown before you pay.'), add);
+  }
+  return panel;
+}
+
+// Accepting an invitation to sign: link the signed-in account to the document, then open it.
+export async function joinView(token) {
+  const requestId = await rpc('accept_co_signer', { p_token: token });
+  location.hash = `#/request/${requestId}`;
+}
 
 export async function signerHome() {
   const profile = await loadProfile();
-  const requests = await must(supabase.from('requests')
-    .select('id,title,status,created_at,fee_cents').eq('signer_id', profile.id).order('created_at', { ascending: false }));
+  const columns = 'id,title,status,created_at,fee_cents';
+  const [own, invited] = await Promise.all([
+    must(supabase.from('requests').select(columns).eq('signer_id', profile.id)),
+    must(supabase.from('co_signers').select('request_id').eq('user_id', profile.id)),
+  ]);
+  const shared = invited.length
+    ? await must(supabase.from('requests').select(columns).in('id', invited.map((c) => c.request_id)))
+    : [];
+  const requests = [...own, ...shared].sort((a, b) => b.created_at.localeCompare(a.created_at));
   const list = requests.length
     ? h('table', { class: 'data' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Document'), h('th', {}, 'Status'), h('th', {}, 'Started'), h('th', {}, ''))),
@@ -61,27 +158,45 @@ export async function startRequest() {
   const certSelect = h('select', { name: 'certificate_form', required: true },
     CERTIFICATE_FORMS.map((f) => h('option', { value: f.id }, f.label)));
   const detailBox = h('div', { class: 'stack' });
-  const renderDetails = () => {
-    detailBox.replaceChildren(...certificateForm(certSelect.value).fields.map((f) =>
-      field(f.label, input(`detail_${f.key}`, { required: true, maxlength: 120 }))));
-  };
-  certSelect.addEventListener('change', renderDetails);
-  renderDetails();
   // Show the highest price among open states so the signer never pays more than quoted here.
-  const rules = await must(supabase.from('state_rules').select('fee_cap_cents,additional_seal_cents').eq('enabled', true));
-  const first = Math.max(0, ...rules.map((r) => r.fee_cap_cents || 0));
-  const extra = Math.max(0, ...rules.map((r) => r.additional_seal_cents || 0));
+  const prices = priceList(await must(supabase.from('state_rules')
+    .select('fee_cap_cents,additional_seal_cents,additional_signer_cents').eq('enabled', true)));
   const sealSelect = h('select', { name: 'seal_count', required: true },
     Array.from({ length: 10 }, (_, i) => h('option', { value: String(i + 1) }, String(i + 1))));
   const priceLine = h('p', { class: 'note-box' });
+  const signerRows = h('div', { class: 'stack' });
+  const addSigner = h('button', { type: 'button', class: 'btn btn-outline btn-sm' }, 'Add a signer');
+  const signerSection = h('div', { class: 'stack' },
+    h('strong', {}, 'Is anyone else signing this document?'),
+    h('p', { class: 'muted' }, `Each additional signer is ${money(prices.signer)}. You get a link to send them; they verify their own identity and join the same video session with the notary.`),
+    signerRows, h('div', {}, addSigner));
   const renderPrice = () => {
-    const n = Number(sealSelect.value);
-    priceLine.textContent = n > 1
-      ? `${money(first + (n - 1) * extra)} total: ${money(first)} for the first seal and ${money(extra)} for each of the other ${n - 1}. You pay after the notarization.`
-      : `${money(first)}. Each additional seal on the same document is ${money(extra)}. You pay after the notarization.`;
+    priceLine.textContent = priceText(prices, Number(sealSelect.value), signerRows.children.length);
   };
+  addSigner.addEventListener('click', () => {
+    if (signerRows.children.length >= MAX_CO_SIGNERS) return;
+    const row = h('div', { class: 'co-signer-row' },
+      input('co_name', { required: true, maxlength: 120, placeholder: 'Full name as on their ID', autocomplete: 'off' }),
+      input('co_email', { type: 'email', required: true, maxlength: 254, placeholder: 'Their email', autocomplete: 'off' }),
+      h('button', { type: 'button', class: 'text-link', onclick: () => { row.remove(); renderSigners(); } }, 'Remove'));
+    signerRows.append(row);
+    renderSigners();
+  });
+  function renderSigners() {
+    addSigner.hidden = signerRows.children.length >= MAX_CO_SIGNERS;
+    renderPrice();
+  }
+  const renderDetails = () => {
+    const chosen = certificateForm(certSelect.value);
+    detailBox.replaceChildren(...chosen.fields.map((f) =>
+      field(f.label, input(`detail_${f.key}`, { required: true, maxlength: 120 }))));
+    signerSection.hidden = !chosen.multi;
+    if (!chosen.multi) signerRows.replaceChildren();
+    renderSigners();
+  };
+  certSelect.addEventListener('change', renderDetails);
   sealSelect.addEventListener('change', renderPrice);
-  renderPrice();
+  renderDetails();
   const form = h('form', { class: 'stack' },
     field('What are you getting notarized?', input('title', { required: true, maxlength: 160, placeholder: 'Example: Vehicle power of attorney' })),
     field('Notarial certificate', certSelect,
@@ -92,6 +207,7 @@ export async function startRequest() {
     detailBox,
     field('How many notary seals does the document need?', sealSelect,
       'count each place with notary wording, such as one per signature page'),
+    signerSection,
     priceLine,
     field('Document', files, 'one PDF, or photos of each page in order'),
     h('p', { class: 'muted' }, 'Do not sign the document yet. You sign it on video in front of the notary.'),
@@ -108,6 +224,10 @@ export async function startRequest() {
       if (bytes.byteLength > MAX_BYTES) throw new Error('The document is larger than 25 MB.');
       const { pageCount } = await import('../lib/pdfview.js');
       const pages = await pageCount(bytes).catch(() => { throw new Error('That PDF could not be opened. Try another copy.'); });
+      const emails = [...signerRows.children].map((row) => row.querySelector('[name=co_email]').value.trim().toLowerCase());
+      if (emails.includes((profile.email || '').toLowerCase()) || new Set(emails).size !== emails.length) {
+        throw new Error('Each signer needs their own email address.');
+      }
       if (!pages) throw new Error('The document has no pages.');
       const request = await must(supabase.from('requests').insert({
         signer_id: profile.id,
@@ -123,6 +243,13 @@ export async function startRequest() {
       await must(supabase.from('requests').update({
         document_path: path, document_sha256: await sha256Hex(bytes), status: 'verifying',
       }).eq('id', request.id));
+      for (const row of signerRows.children) {
+        await rpc('add_co_signer', {
+          p_request: request.id,
+          p_name: row.querySelector('[name=co_name]').value.trim(),
+          p_email: row.querySelector('[name=co_email]').value.trim(),
+        });
+      }
       location.hash = `#/request/${request.id}`;
     });
   });
@@ -133,13 +260,17 @@ export async function startRequest() {
 }
 
 export async function requestView(id) {
+  const profile = await loadProfile();
   const request = await must(supabase.from('requests').select('*').eq('id', id).single());
+  const first = request.signer_id === profile.id;
   switch (request.status) {
     case 'draft':
-      return verifyView(request);
+      return first ? verifyView(request, profile) : othersView(request, profile);
     case 'verifying': {
-      const { data: check } = await supabase.from('identity_checks').select('result,quiz_status,quiz_reference').eq('request_id', id).maybeSingle();
-      return check && check.result === 'passed' ? quizView(request, check) : verifyView(request);
+      const { data: check } = await supabase.from('identity_checks').select('result,quiz_status,quiz_reference')
+        .eq('request_id', id).eq('signer_id', profile.id).maybeSingle();
+      if (check && check.result === 'passed' && check.quiz_status === 'passed') return othersView(request, profile);
+      return check && check.result === 'passed' ? quizView(request, check, profile) : verifyView(request, profile);
     }
     case 'queued':
       return queueView(request);
@@ -147,7 +278,7 @@ export async function requestView(id) {
       location.hash = `#/session/${id}`;
       return undefined;
     case 'notarized':
-      return payView(request);
+      return first ? payView(request) : awaitingPaymentView(request);
     case 'completed':
       return doneView(request);
     default:
@@ -159,7 +290,7 @@ export async function requestView(id) {
   }
 }
 
-async function verifyView(request) {
+async function verifyView(request, profile) {
   const { readIdBack } = await import('../lib/idcard.js');
   const { loadFaceModels, idPhotoEmbedding, liveCheck, similarity, snapshot } = await import('../lib/face.js');
   const state = { front: null, back: null, idData: null, idEmbedding: null, consent: false };
@@ -253,7 +384,7 @@ async function verifyView(request) {
       stopCamera();
       const score = check.embedding ? similarity(state.idEmbedding, check.embedding) : 0;
       prompt.textContent = 'Saving…';
-      const uid = request.signer_id;
+      const uid = profile.id;
       const base = `${uid}/${request.id}`;
       const [front, back, selfiePath] = await Promise.all([
         upload('identity', `${base}/id-front.jpg`, state.front, state.front.type || 'image/jpeg'),
@@ -272,26 +403,28 @@ async function verifyView(request) {
       body.replaceChildren(h('h2', {}, 'We could not verify you'),
         h('p', {}, check.passed ? 'Your selfie did not match the photo on the ID.' : 'The live check did not complete.'),
         h('p', { class: 'muted' }, 'Make sure your face is well lit, remove hats or glasses, and use the same ID you are holding.'),
-        h('button', { type: 'button', class: 'btn btn-accent', onclick: () => verifyView(request) }, 'Try again'));
+        h('button', { type: 'button', class: 'btn btn-accent', onclick: () => verifyView(request, profile) }, 'Try again'));
     } catch (error) {
       stopCamera();
       body.replaceChildren(h('h2', {}, 'Camera needed'),
         h('p', {}, error.name === 'NotAllowedError'
           ? 'Allow camera access in your browser settings, then try again.'
           : errorText(error)),
-        h('button', { type: 'button', class: 'btn btn-accent', onclick: () => verifyView(request) }, 'Try again'));
+        h('button', { type: 'button', class: 'btn btn-accent', onclick: () => verifyView(request, profile) }, 'Try again'));
     }
   }
 
-  mount(h('div', { class: 'wrap' }, steps(['Upload', 'Verify identity', 'Meet the notary', 'Pay & download'], 1), body));
+  mount(h('div', { class: 'wrap' }, steps(['Upload', 'Verify identity', 'Meet the notary', 'Pay & download'], 1), body,
+    await signersPanel(request, profile)));
   loadFaceModels().catch(() => {});
   return stopCamera;
 }
 
 // Identity quiz: questions from public records, answered on BoldSign's secure page.
-async function quizView(request, check) {
+async function quizView(request, check, profile) {
   const body = h('div', { class: 'panel panel-narrow stack' });
-  mount(h('div', { class: 'wrap' }, steps(['Upload', 'Verify identity', 'Meet the notary', 'Pay & download'], 1), body));
+  mount(h('div', { class: 'wrap' }, steps(['Upload', 'Verify identity', 'Meet the notary', 'Pay & download'], 1), body,
+    await signersPanel(request, profile)));
   const reroute = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 
   if (check.quiz_status === 'failed') {
@@ -313,7 +446,7 @@ async function quizView(request, check) {
     h('ul', { class: 'checklist' },
       h('li', {}, '✓ You will enter your name, address and the last four digits of your Social Security number on our verification partner\'s secure page. We never see or store them.'),
       h('li', {}, '✓ Answer each question within the time shown, then sign the one-page identity confirmation.'),
-      h('li', {}, '✓ You come straight back here and join the line for a notary.')),
+      h('li', {}, '✓ You come straight back here. Once every signer is verified, the document joins the line for a notary.')),
     h('div', { class: 'row' }, start, h('a', { class: 'text-link', href: '#/' }, 'Finish later')),
   ];
 
@@ -332,6 +465,36 @@ async function quizView(request, check) {
     toast(errorText(error), true);
   }
   return undefined;
+}
+
+// Waiting for the other signers to accept their invitation and verify their identity.
+async function othersView(request, profile) {
+  const holder = h('div', {});
+  const render = async () => holder.replaceChildren((await signersPanel(request, profile)) || h('div'));
+  mount(h('div', { class: 'wrap' },
+    steps(['Upload', 'Verify identity', 'Meet the notary', 'Pay & download'], 1),
+    h('div', { class: 'panel panel-narrow stack' },
+      h('h2', {}, request.status === 'draft' ? 'Almost ready' : 'You are verified'),
+      h('p', { class: 'lead' }, request.status === 'draft'
+        ? 'The first signer is still uploading the document. This page updates on its own.'
+        : 'The document joins the line for a notary as soon as every signer has verified their identity. This page updates on its own; you can also close it and come back.')),
+    holder));
+  await render();
+  const poll = setInterval(async () => {
+    const { data } = await supabase.from('requests').select('status').eq('id', request.id).single();
+    if (data && data.status !== request.status) window.dispatchEvent(new HashChangeEvent('hashchange'));
+    else render().catch(() => {});
+  }, 10000);
+  return () => clearInterval(poll);
+}
+
+function awaitingPaymentView(request) {
+  mount(h('div', { class: 'wrap' },
+    steps(['Upload', 'Verify identity', 'Meet the notary', 'Pay & download'], 3),
+    h('div', { class: 'panel panel-narrow stack' },
+      h('h2', {}, 'Your document is notarized'),
+      h('p', { class: 'muted' }, `${request.title}, notarized ${when(request.notarized_at)}.`),
+      h('p', {}, 'The signer who started this request pays for it. Once they do, you can download the notarized copy here.'))));
 }
 
 async function queueView(request) {

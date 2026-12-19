@@ -8,13 +8,15 @@ async function notariesTab() {
   const rows = await must(supabase.from('notaries').select('*, profiles!notaries_user_id_fkey(email,phone)').order('created_at', { ascending: false }));
   if (!rows.length) return h('p', { class: 'muted' }, 'No notary applications yet.');
   return h('div', { class: 'table-scroll' }, h('table', { class: 'data' },
-    h('thead', {}, h('tr', {}, ['Notary', 'Commission', 'Status', 'Payout per notarization', 'Per additional seal', ''].map((t) => h('th', {}, t)))),
+    h('thead', {}, h('tr', {}, ['Notary', 'Commission', 'Status', 'Payout per notarization', 'Per additional seal', 'Per additional signer', ''].map((t) => h('th', {}, t)))),
     h('tbody', {}, rows.map((n) => {
       const share = input('payout', { type: 'number', min: 0, step: '0.01', value: (n.payout_cents ?? 1000) / 100, style: 'width:90px' });
       const extra = input('payout_additional', { type: 'number', min: 0, step: '0.01', value: (n.payout_additional_cents ?? 400) / 100, style: 'width:90px' });
+      const perSigner = input('payout_signer', { type: 'number', min: 0, step: '0.01', value: (n.payout_signer_cents ?? 300) / 100, style: 'width:90px' });
       const act = (status) => (event) => busy(event.currentTarget, async () => {
         await rpc('review_notary', { p_user: n.user_id, p_status: status, p_payout_cents: Math.round(Number(share.value) * 100),
-          p_payout_additional_cents: Math.round(Number(extra.value) * 100) });
+          p_payout_additional_cents: Math.round(Number(extra.value) * 100),
+          p_payout_signer_cents: Math.round(Number(perSigner.value) * 100) });
         toast(`Notary ${status}.`);
         window.dispatchEvent(new HashChangeEvent('hashchange'));
       });
@@ -27,6 +29,7 @@ async function notariesTab() {
         h('td', {}, badge(n.status)),
         h('td', {}, '$', share),
         h('td', {}, '$', extra),
+        h('td', {}, '$', perSigner),
         h('td', {}, h('div', { class: 'row' },
           n.status !== 'approved' ? h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: act('approved') }, 'Approve') : null,
           n.status !== 'suspended' ? h('button', { type: 'button', class: 'btn btn-outline btn-sm', onclick: act('suspended') }, 'Suspend') : null,
@@ -108,21 +111,23 @@ async function paymentsTab() {
 async function statesTab() {
   const rows = await must(supabase.from('state_rules').select('*').order('name'));
   return h('div', { class: 'stack' },
-    h('p', { class: 'muted' }, 'First seal is the price of one online notarization; each additional seal on the same document adds the second price. Keep both within each state\'s law. Notaries are paid from these, so keep the platform share above the notary payout.'),
+    h('p', { class: 'muted' }, 'First seal is the price of one online notarization. Each additional seal and each additional signer on the same document add their price. Keep all three within each state\'s law, and above what notaries are paid for the same item.'),
     h('table', { class: 'data' },
-      h('thead', {}, h('tr', {}, ['State', 'Identity check', 'First seal', 'Each additional seal', 'Keep records', 'Open', ''].map((t) => h('th', {}, t)))),
+      h('thead', {}, h('tr', {}, ['State', 'Identity check', 'First seal', 'Each additional seal', 'Each additional signer', 'Keep records', 'Open', ''].map((t) => h('th', {}, t)))),
       h('tbody', {}, rows.map((s) => {
         const fee = input('fee', { type: 'number', min: 0, step: '0.01', value: (s.fee_cap_cents || 0) / 100, style: 'width:90px' });
         const extra = input('additional', { type: 'number', min: 0, step: '0.01', value: (s.additional_seal_cents ?? 1000) / 100, style: 'width:90px' });
+        const signer = input('additional_signer', { type: 'number', min: 0, step: '0.01', value: (s.additional_signer_cents ?? 1000) / 100, style: 'width:90px' });
         const open = h('input', { type: 'checkbox', checked: s.enabled });
         const save = h('button', { type: 'button', class: 'btn btn-outline btn-sm' }, 'Save');
         save.addEventListener('click', () => busy(save, async () => {
           await must(supabase.from('state_rules').update({ fee_cap_cents: Math.round(Number(fee.value) * 100),
-            additional_seal_cents: Math.round(Number(extra.value) * 100), enabled: open.checked }).eq('state', s.state));
+            additional_seal_cents: Math.round(Number(extra.value) * 100),
+            additional_signer_cents: Math.round(Number(signer.value) * 100), enabled: open.checked }).eq('state', s.state));
           toast('Saved.');
         }));
         return h('tr', {}, h('td', {}, s.name), h('td', {}, s.identity_method === 'quiz' ? 'Face match and identity quiz' : 'Face match'),
-          h('td', {}, '$', fee), h('td', {}, '$', extra), h('td', {}, `${s.retention_years} years`), h('td', {}, open), h('td', {}, save));
+          h('td', {}, '$', fee), h('td', {}, '$', extra), h('td', {}, '$', signer), h('td', {}, `${s.retention_years} years`), h('td', {}, open), h('td', {}, save));
       }))));
 }
 
