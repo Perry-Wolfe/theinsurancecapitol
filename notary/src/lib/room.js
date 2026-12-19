@@ -1,12 +1,22 @@
 // Live session link between signer and notary: audio and video over WebRTC, with signaling and
 // document updates sent through a private realtime channel that only the two parties can join.
-import { supabase, config } from './supa.js';
+import { supabase, config, callFunction } from './supa.js';
+
+// Relay credentials come from the server; the built-in discovery servers are the fallback.
+async function iceServers() {
+  try {
+    const result = await callFunction('ice', {});
+    return result.iceServers && result.iceServers.length ? result.iceServers : config.iceServers;
+  } catch (_) {
+    return config.iceServers;
+  }
+}
 
 export async function openRoom({ requestId, userId, polite, onRemoteStream, onMessage, onState }) {
   const channel = supabase.channel(`session:${requestId}`, {
     config: { private: true, broadcast: { self: false, ack: true } },
   });
-  const pc = new RTCPeerConnection({ iceServers: config.iceServers });
+  const pc = new RTCPeerConnection({ iceServers: await iceServers() });
   let makingOffer = false;
   let ignoreOffer = false;
   let localStream = null;

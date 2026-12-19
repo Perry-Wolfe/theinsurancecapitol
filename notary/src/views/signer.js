@@ -100,8 +100,11 @@ export async function requestView(id) {
   const request = await must(supabase.from('requests').select('*').eq('id', id).single());
   switch (request.status) {
     case 'draft':
-    case 'verifying':
       return verifyView(request);
+    case 'verifying': {
+      const { data: check } = await supabase.from('identity_checks').select('result,quiz_status,quiz_reference').eq('request_id', id).maybeSingle();
+      return check && check.result === 'passed' ? quizView(request, check) : verifyView(request);
+    }
     case 'queued':
       return queueView(request);
     case 'in_session':
@@ -225,7 +228,7 @@ async function verifyView(request) {
         p_request: request.id, p_front: front, p_back: back, p_selfie: selfiePath, p_id_data: state.idData,
         p_face_distance: 1 - score, p_liveness: check.passed, p_location: where,
       });
-      if (result === 'queued') {
+      if (result === 'quiz') {
         location.hash = `#/request/${request.id}`;
         window.dispatchEvent(new HashChangeEvent('hashchange'));
         return;
@@ -247,6 +250,52 @@ async function verifyView(request) {
   mount(h('div', { class: 'wrap' }, steps(['Upload', 'Verify identity', 'Meet the notary', 'Pay & download'], 1), body));
   loadFaceModels().catch(() => {});
   return stopCamera;
+}
+
+// Identity quiz: questions from public records, answered on BoldSign's secure page.
+async function quizView(request, check) {
+  const body = h('div', { class: 'panel panel-narrow stack' });
+  mount(h('div', { class: 'wrap' }, steps(['Upload', 'Verify identity', 'Meet the notary', 'Pay & download'], 1), body));
+  const reroute = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+  if (check.quiz_status === 'failed') {
+    body.replaceChildren(h('h2', {}, 'Identity quiz not passed'),
+      h('p', {}, 'State law requires the identity quiz for an online notarization, so this document cannot be notarized online. You have not been charged.'),
+      h('p', { class: 'muted' }, 'A notary who knows you personally, or an in-person notary, can still help.'),
+      h('a', { class: 'btn btn-primary', href: '#/' }, 'Back to my documents'));
+    return undefined;
+  }
+
+  const start = h('button', { type: 'button', class: 'btn btn-accent' }, check.quiz_reference ? 'Continue the identity quiz' : 'Start the identity quiz');
+  start.addEventListener('click', () => busy(start, async () => {
+    const { url } = await callFunction('identity-quiz', { request_id: request.id, action: 'start' });
+    location.assign(url);
+  }));
+  const intro = [
+    h('h2', {}, 'One last identity step'),
+    h('p', {}, 'Your photo ID and selfie matched. State law also requires a short quiz with questions drawn from public records, such as past addresses. It takes about two minutes.'),
+    h('ul', { class: 'checklist' },
+      h('li', {}, '✓ You will enter your name, address and the last four digits of your Social Security number on our verification partner\'s secure page. We never see or store them.'),
+      h('li', {}, '✓ Answer each question within the time shown, then sign the one-page identity confirmation.'),
+      h('li', {}, '✓ You come straight back here and join the line for a notary.')),
+    h('div', { class: 'row' }, start, h('a', { class: 'text-link', href: '#/' }, 'Finish later')),
+  ];
+
+  if (!check.quiz_reference) {
+    body.replaceChildren(...intro);
+    return undefined;
+  }
+  body.replaceChildren(h('h2', {}, 'Checking your quiz…'));
+  try {
+    const { status } = await callFunction('identity-quiz', { request_id: request.id, action: 'check' });
+    if (status === 'passed' || status === 'failed') { reroute(); return undefined; }
+    body.replaceChildren(...intro);
+    if (status === 'retry') toast('The quiz was not passed. You have one more attempt.', true);
+  } catch (error) {
+    body.replaceChildren(...intro);
+    toast(errorText(error), true);
+  }
+  return undefined;
 }
 
 async function queueView(request) {

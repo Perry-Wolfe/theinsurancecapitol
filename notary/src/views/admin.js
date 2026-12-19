@@ -8,11 +8,11 @@ async function notariesTab() {
   const rows = await must(supabase.from('notaries').select('*, profiles!notaries_user_id_fkey(email,phone)').order('created_at', { ascending: false }));
   if (!rows.length) return h('p', { class: 'muted' }, 'No notary applications yet.');
   return h('div', { class: 'table-scroll' }, h('table', { class: 'data' },
-    h('thead', {}, h('tr', {}, ['Notary', 'Commission', 'Status', 'Share', ''].map((t) => h('th', {}, t)))),
+    h('thead', {}, h('tr', {}, ['Notary', 'Commission', 'Status', 'Payout per notarization', ''].map((t) => h('th', {}, t)))),
     h('tbody', {}, rows.map((n) => {
-      const share = input('share', { type: 'number', min: 0, max: 100, step: 1, value: n.share_bps / 100, style: 'width:80px' });
+      const share = input('payout', { type: 'number', min: 0, step: '0.01', value: (n.payout_cents ?? 1000) / 100, style: 'width:90px' });
       const act = (status) => (event) => busy(event.currentTarget, async () => {
-        await rpc('review_notary', { p_user: n.user_id, p_status: status, p_share_bps: Math.round(Number(share.value) * 100) });
+        await rpc('review_notary', { p_user: n.user_id, p_status: status, p_payout_cents: Math.round(Number(share.value) * 100) });
         toast(`Notary ${status}.`);
         window.dispatchEvent(new HashChangeEvent('hashchange'));
       });
@@ -23,11 +23,11 @@ async function notariesTab() {
           `Expires ${n.commission_expires}`, h('br'), `County: ${n.county}`, h('br'),
           `Seal ${n.seal_path ? 'on file' : 'missing'}, signature ${n.signature_path ? 'on file' : 'missing'}`),
         h('td', {}, badge(n.status)),
-        h('td', {}, share, ' %'),
+        h('td', {}, '$', share),
         h('td', {}, h('div', { class: 'row' },
           n.status !== 'approved' ? h('button', { type: 'button', class: 'btn btn-primary btn-sm', onclick: act('approved') }, 'Approve') : null,
           n.status !== 'suspended' ? h('button', { type: 'button', class: 'btn btn-outline btn-sm', onclick: act('suspended') }, 'Suspend') : null,
-          n.status === 'approved' ? h('button', { type: 'button', class: 'btn btn-outline btn-sm', onclick: act('approved') }, 'Save share') : null)));
+          n.status === 'approved' ? h('button', { type: 'button', class: 'btn btn-outline btn-sm', onclick: act('approved') }, 'Save payout') : null)));
     }))));
 }
 

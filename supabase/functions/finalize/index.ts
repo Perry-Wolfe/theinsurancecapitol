@@ -40,10 +40,9 @@ serve(async (req, body) => {
   if (putError) throw putError;
   await db.storage.from('notary-files').remove([stagedPath]);
 
-  const [{ data: check }, { data: notary }, { data: rule }] = await Promise.all([
+  const [{ data: check }, { data: notary }] = await Promise.all([
     db.from('identity_checks').select('*').eq('request_id', requestId).single(),
     db.from('notaries').select('*').eq('user_id', user.id).single(),
-    db.from('state_rules').select('*').eq('state', request.state).single(),
   ]);
   const id = check.id_data ?? {};
   const now = new Date().toISOString();
@@ -57,7 +56,7 @@ serve(async (req, body) => {
     document_sha256: hash,
     signer_name: id.full_name ?? '',
     signer_address: id.address ?? null,
-    identity_method: rule.identity_method === 'quiz' ? 'Credential analysis and identity quiz' : 'Credential analysis and biometric match',
+    identity_method: check.quiz_status === 'passed' ? 'Credential analysis, biometric match and identity quiz' : 'Credential analysis and biometric match',
     id_type: id.id_type ?? null,
     id_issuer: id.issuer ?? null,
     id_last4: id.id_last4 ?? null,
@@ -73,7 +72,7 @@ serve(async (req, body) => {
   await db.from('payments').upsert({
     request_id: requestId,
     amount_cents: fee,
-    notary_share_cents: Math.round((fee * notary.share_bps) / 10000),
+    notary_share_cents: Math.min(notary.payout_cents ?? 0, fee),
     status: fee === 0 ? 'paid' : 'open',
     paid_at: fee === 0 ? now : null,
   }, { onConflict: 'request_id' });

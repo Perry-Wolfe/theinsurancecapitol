@@ -49,7 +49,30 @@
   <div class="coverage-card"><span class="card-number">WHAT IT COSTS</span><h3>One flat fee</h3><p>The fee is shown before the session starts and never exceeds what the notary's state allows. Nothing is charged until the document is notarized.</p></div>
   <div class="coverage-card"><span class="card-number">WHAT YOU GET</span><h3>A sealed, tamper-evident PDF</h3><p>Signed, sealed and certified by the notary, with the session recorded and kept as the law requires.</p></div>
 </div></section>
-<section class="section dealer-feature" id="bonds"><div class="wrap grid-2"><div><p class="eyebrow">SURETY BONDS</p><h2>The bond your license,<br>contract or title needs.</h2><p class="lead">We write surety bonds alongside your insurance, so contractors, truckers and dealers have one place to call.</p><a class="btn btn-accent" href="/contact">Request a bond quote</a></div><ul class="one-stop-list"><li><h3>License and permit bonds</h3><p>For contractors, dealers, freight brokers and other licensed businesses.</p></li><li><h3>Contract bonds</h3><p>Bid, performance, payment and maintenance bonds.</p></li><li><h3>Notary bonds</h3><p>The $10,000 bond every Texas notary commission requires.</p></li><li><h3>Certificate of title bonds</h3><p>For vehicles with a missing or defective title.</p></li></ul></div></section>
+<section class="section dealer-feature" id="bonds"><div class="wrap grid-2"><div><p class="eyebrow">SURETY BONDS</p><h2>The bond your license,<br>contract or title needs.</h2><p class="lead">We write surety bonds alongside your insurance, so contractors, truckers and dealers have one place to call.</p><a class="btn btn-accent" href="/contact">Request a bond quote</a><details class="price-match" id="price-match">
+  <summary>Found a lower price? <span>We price match</span></summary>
+  <p>If another agency quoted you less for the same bond or policy, tell us. We check our other markets and match it when we can, usually the same business day.</p>
+  <form name="application-contact" method="POST" action="https://runtorque.ai/api/applications" enctype="multipart/form-data" data-intake data-success="/thank-you">
+    <input type="hidden" name="form-name" value="application-contact">
+    <input type="hidden" name="topic" value="Price match request">
+    <p class="hidden" aria-hidden="true"><label>Company <input name="company" tabindex="-1" autocomplete="off"></label></p>
+    <div class="row-2">
+      <div class="field"><label for="pm-name">Name</label><input id="pm-name" name="name" autocomplete="name" required></div>
+      <div class="field"><label for="pm-phone">Phone</label><input id="pm-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" required></div>
+    </div>
+    <div class="field"><label for="pm-email">Email</label><input id="pm-email" name="email" type="email" autocomplete="email" required></div>
+    <div class="row-2">
+      <div class="field"><label for="pm-product">What was quoted</label>
+        <select id="pm-product" name="product"><option>Surety bond</option><option>Notary bond</option><option>Auto insurance</option><option>Commercial or trucking insurance</option><option>Home or renters insurance</option><option>Other</option></select></div>
+      <div class="field"><label for="pm-price">Their price</label><input id="pm-price" name="competitor-price" inputmode="decimal" placeholder="$" required></div>
+    </div>
+    <div class="field"><label for="pm-company">Who quoted it <span class="hint">(optional)</span></label><input id="pm-company" name="competitor"></div>
+    <div class="field"><label for="pm-file">Their quote <span class="hint">(optional; PDF or photo, 4 MB)</span></label><input id="pm-file" name="documents" type="file" accept=".pdf,image/*"></div>
+    <div class="field"><label for="pm-msg">Details</label><textarea id="pm-msg" name="message" rows="3" required placeholder="Bond type and amount, or coverage and term"></textarea></div>
+    <p class="form-status" role="status" aria-live="polite"></p>
+    <button class="btn btn-accent btn-block" type="submit">Ask for a price match</button>
+  </form>
+</details></div><ul class="one-stop-list"><li><h3>License and permit bonds</h3><p>For contractors, dealers, freight brokers and other licensed businesses.</p></li><li><h3>Contract bonds</h3><p>Bid, performance, payment and maintenance bonds.</p></li><li><h3>Notary bonds</h3><p>The $10,000 bond every Texas notary commission requires.</p></li><li><h3>Certificate of title bonds</h3><p>For vehicles with a missing or defective title.</p></li></ul></div></section>
 <section class="section" id="notaries"><div class="wrap grid-2"><div><p class="eyebrow">FOR NOTARIES</p><h2>Notarize with us.</h2><p class="lead">Commissioned online notaries can join the platform, take sessions when they choose and get paid for every completed notarization.</p></div><div class="prose"><ul><li>We verify the signer before the session reaches you, so your time goes to the signing.</li><li>The journal, recording and seal are handled for you on every notarization.</li><li>Set yourself available or away whenever you like.</li></ul><p><a class="btn btn-primary" href="/notary/app/#/notary/apply">Apply as a notary</a></p></div></div></section>
 <section class="section"><div class="wrap faq"><div><p class="eyebrow">QUESTIONS</p><h2>Online notary,<br>plainly explained.</h2></div><div>
 <details><summary>Is an online notarization legal?</summary><p>Yes. The notary is commissioned for online notarization by their state and performs the act under that state's law. You can be anywhere while you sign.</p></details>

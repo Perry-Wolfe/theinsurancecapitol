@@ -1397,3 +1397,38 @@ a:hover {
     padding: 18px 16px 20px;
   }
 }
+
+/* Price match request: a collapsible form under a quote or bond offer. */
+.price-match {
+  margin-top: 22px;
+  max-width: 520px;
+}
+.price-match summary {
+  cursor: pointer;
+  list-style: none;
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 700;
+  padding: 10px 0;
+}
+.price-match summary::-webkit-details-marker {
+  display: none;
+}
+.price-match summary span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.price-match > p {
+  margin: 4px 0 14px;
+}
+.price-match form {
+  background: white;
+  color: var(--text);
+  border-radius: 12px;
+  border-top: 3px solid var(--accent);
+  padding: 22px;
+}
+.price-match form label {
+  color: var(--ink);
+}
