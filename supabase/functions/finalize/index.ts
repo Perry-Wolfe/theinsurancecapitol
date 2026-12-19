@@ -59,7 +59,6 @@ serve(async (req, body) => {
     identity_method: check.quiz_status === 'passed' ? 'Credential analysis, biometric match and identity quiz' : 'Credential analysis and biometric match',
     id_type: id.id_type ?? null,
     id_issuer: id.issuer ?? null,
-    id_last4: id.id_last4 ?? null,
     id_expires: id.expires ?? null,
     signer_location: request.signer_location,
     fee_cents: request.fee_cents ?? 0,

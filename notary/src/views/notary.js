@@ -182,7 +182,7 @@ export async function notaryHome() {
       h('tbody', {}, journal.map((j) => h('tr', {},
         h('td', {}, when(j.performed_at)), h('td', {}, j.act_type), h('td', {}, j.document_title),
         h('td', {}, j.signer_name, h('br'), h('small', { class: 'muted' }, j.signer_address || '')),
-        h('td', {}, `${j.identity_method}; ${j.id_type || ''} ${j.id_issuer || ''} …${j.id_last4 || ''}`),
+        h('td', {}, `${j.identity_method}; ${j.id_type || ''} ${j.id_issuer || ''}`),
         h('td', {}, j.signer_location || ''), h('td', {}, money(j.fee_cents)))))))
     : h('p', { class: 'muted' }, 'No notarizations yet.');
 
