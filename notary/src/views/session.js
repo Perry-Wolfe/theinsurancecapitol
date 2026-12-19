@@ -144,7 +144,7 @@ export async function sessionView(id) {
         original,
         marks,
         certificate: certificateText({
-          actType: request.act_type, state: rules.name, signerName: check.id_data.full_name,
+          form: request.certificate_form, details: request.certificate_details, state: rules.name, signerName: check.id_data.full_name,
           notaryName: notary.legal_name, date: now, county: notary.county,
         }),
         seal,

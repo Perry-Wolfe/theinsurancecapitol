@@ -57,12 +57,24 @@ async function imagesToPdf(files) {
 export async function startRequest() {
   const profile = await loadProfile();
   const files = h('input', { type: 'file', name: 'file', accept: 'application/pdf,image/*', multiple: true, required: true });
+  const { CERTIFICATE_FORMS, certificateForm } = await import('../lib/certificates.js');
+  const certSelect = h('select', { name: 'certificate_form', required: true },
+    CERTIFICATE_FORMS.map((f) => h('option', { value: f.id }, f.label)));
+  const detailBox = h('div', { class: 'stack' });
+  const renderDetails = () => {
+    detailBox.replaceChildren(...certificateForm(certSelect.value).fields.map((f) =>
+      field(f.label, input(`detail_${f.key}`, { required: true, maxlength: 120 }))));
+  };
+  certSelect.addEventListener('change', renderDetails);
+  renderDetails();
   const form = h('form', { class: 'stack' },
     field('What are you getting notarized?', input('title', { required: true, maxlength: 160, placeholder: 'Example: Vehicle power of attorney' })),
-    field('Type of notarization', h('select', { name: 'act_type', required: true },
-      h('option', { value: 'acknowledgment' }, 'Acknowledgment: I am confirming I signed this'),
-      h('option', { value: 'jurat' }, 'Jurat: I swear the contents are true')),
-    'if unsure, check the notary wording on your document'),
+    field('Notarial certificate', certSelect,
+      'if your document has notary wording, pick the one that matches it'),
+    h('p', { class: 'muted' }, 'The notary cannot choose this for you. Compare the ',
+      h('a', { href: '/notary/certificates', target: '_blank', rel: 'noopener' }, 'Texas sample certificates'),
+      ', or ask whoever requested the document or an attorney.'),
+    detailBox,
     field('Document', files, 'one PDF, or photos of each page in order'),
     h('p', { class: 'muted' }, 'Do not sign the document yet. You sign it on video in front of the notary.'),
     h('button', { class: 'btn btn-accent', type: 'submit' }, 'Continue'));
@@ -80,7 +92,12 @@ export async function startRequest() {
       const pages = await pageCount(bytes).catch(() => { throw new Error('That PDF could not be opened. Try another copy.'); });
       if (!pages) throw new Error('The document has no pages.');
       const request = await must(supabase.from('requests').insert({
-        signer_id: profile.id, title: form.elements.title.value.trim(), act_type: form.elements.act_type.value,
+        signer_id: profile.id,
+        title: form.elements.title.value.trim(),
+        act_type: certificateForm(certSelect.value).act,
+        certificate_form: certSelect.value,
+        certificate_details: Object.fromEntries(certificateForm(certSelect.value).fields
+          .map((f) => [f.key, form.elements[`detail_${f.key}`].value.trim()])),
       }).select('id').single());
       const path = `${profile.id}/${request.id}/original.pdf`;
       await upload('documents', path, new Blob([bytes], { type: 'application/pdf' }), 'application/pdf');

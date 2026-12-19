@@ -1,6 +1,7 @@
 // Builds the notarized PDF: the signed document, the notarial certificate page, and the notary's
 // digital signature with their own certificate file, which never leaves their device.
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { certificateBody } from './certificates.js';
 import { Buffer } from 'buffer';
 import { pdflibAddPlaceholder } from '@signpdf/placeholder-pdf-lib';
 import { SignPdf } from '@signpdf/signpdf';
@@ -29,12 +30,10 @@ function wrapText(text, font, size, width) {
   return lines;
 }
 
-export function certificateText({ actType, state, signerName, notaryName, date, county }) {
+export function certificateText({ form, details, state, signerName, notaryName, date, county }) {
   const when = date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
   const venue = `State of ${state}\nCounty of ${county}`;
-  const body = actType === 'jurat'
-    ? `Sworn to and subscribed before me on ${when} by ${signerName}.`
-    : `This instrument was acknowledged before me on ${when} by ${signerName}.`;
+  const body = certificateBody(form, details, signerName, when);
   return `${venue}\n\n${body}\n\nThis notarial act was an online notarization performed by means of audio-video communication. ${notaryName}, Notary Public, State of ${state}.`;
 }
 

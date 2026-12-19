@@ -553,7 +553,7 @@ NOTARY = f"""<section class="notary-hero"><div class="wrap">
 <details><summary>How is my identity verified?</summary><p>You photograph the front and back of your ID and take a short live selfie. The photos are compared to confirm you are the person on the ID, and the notary confirms it again on video. Where state law also requires identity questions, you answer a short quiz.</p></details>
 <details><summary>What happens to my ID photos?</summary><p>They are used only to verify you for this notarization, kept private, and deleted on a fixed schedule. The notary keeps the journal and recording the law requires.</p></details>
 <details><summary>¿Puedo notarizar en español?</summary><p>Sí. Avísenos y le asignamos un notario que hable español cuando haya uno disponible.</p></details>
-<p class="muted"><a href="/notary/terms">Terms of service</a> · <a href="/notary/privacy">Notary privacy policy</a></p>
+<p class="muted"><a href="/notary/certificates">Sample notarial certificates</a> · <a href="/notary/terms">Terms of service</a> · <a href="/notary/privacy">Notary privacy policy</a></p>
 </div></div></section>{CTA}"""
 
 NOTARY_EMAIL = 'notary' + '@' + 'carcapitol.com'
@@ -625,6 +625,30 @@ NOTARY_PRIVACY = f'''<section class="page-head"><div class="wrap"><h1>Notary pri
   <p>Insurance Capitol &amp; Notary, {ADDRESS}. <a href="{PHONE_HREF}">{PHONE}</a>. See also our <a href="/notary/terms">terms of service</a> and our <a href="/privacy">insurance privacy policy</a>.</p>
 </div></section>'''
 
+SOS_SAMPLES_URL = 'https://www.sos.texas.gov/sites/default/files/form-library/documents/edinfo-sample-forms-9-19.pdf'
+
+def _cert(title, body):
+    return (f'<article class="coverage-card cert-sample"><h3>{title}</h3>'
+            f'<p class="cert-venue">State of Texas<br>County of ________</p><p>{body}</p>'
+            '<p class="cert-sign">(Seal) ____________________<br>Notary Public&#39;s Signature</p></article>')
+
+NOTARY_CERTS = f'''<section class="page-head"><div class="wrap"><h1>Texas sample notarial certificates</h1><p>If your document does not include notary wording, choose the certificate that fits. These are the sample forms published by the Texas Secretary of State.</p></div></section>
+<section class="section"><div class="wrap">
+  <div class="note-box"><p><b>Your notary cannot choose for you.</b> Selecting a certificate is a legal decision. If you are not sure which one you need, ask the person or office that requested the document, or an attorney. When your document already has notary wording, pick the one below that matches it.</p></div>
+  <div class="cert-grid">
+    {_cert('Acknowledgment: signing for yourself', 'This instrument was acknowledged before me on (date) by (name of person acknowledging).')}
+    {_cert('Acknowledgment: attorney-in-fact', 'This instrument was acknowledged before me on (date) by (name of attorney-in-fact) as attorney-in-fact on behalf of (name of principal).')}
+    {_cert('Acknowledgment: corporation', 'This instrument was acknowledged before me on (date) by (name of officer), (title of officer) of (name of corporation acknowledging), a (state of incorporation) corporation, on behalf of said corporation.')}
+    {_cert('Acknowledgment: limited liability company', 'This instrument was acknowledged before me on (date) by (name of acknowledging member, manager, authorized officer, or agent) a (member, manager, authorized officer, or agent) of (name of limited liability company), a limited liability company.')}
+    {_cert('Acknowledgment: partnership', 'This instrument was acknowledged before me on (date) by (name of acknowledging partner, partners, authorized officer, or agent), (partner(s), authorized officer, or agent) on behalf of (name of partnership), a partnership.')}
+    {_cert('Acknowledgment: trustee, executor, guardian or other representative', 'This instrument was acknowledged before me on (date) by (name of representative) as (title of representative) of (name of entity or person represented).')}
+    {_cert('Jurat', 'Sworn to and subscribed before me on the ____ day of ________, (year), by (name of signer).')}
+    {_cert('Verification', 'Before me, a notary public, on this day personally appeared ________, known to me to be the person whose name is subscribed to the foregoing document and, being by me first duly sworn, declared that the statements therein contained are true and correct.')}
+  </div>
+  <p class="muted">For an online notarization, the certificate also states that the notarial act was performed by means of audio-video communication. Source: <a href="{SOS_SAMPLES_URL}" rel="noopener">Texas Secretary of State, Sample Forms (PDF)</a>.</p>
+  <p><a class="btn btn-accent" href="{NOTARY_APP}#/start">Start a notarization</a></p>
+</div></section>'''
+
 NOT_FOUND = f'''<section class="section">
   <div class="wrap prose">
     <h1>That page is not here.</h1>
@@ -678,11 +702,14 @@ def main():
     page('privacy.html', 'Privacy | Insurance Capitol', 'How Insurance Capitol handles your information.', PRIVACY, active='index.html')
     page('notary/terms.html', 'Terms of service | Insurance Capitol & Notary',
          'Terms of service for online notarization through Insurance Capitol & Notary.', NOTARY_TERMS, active='notary.html', path='/notary/terms')
+    page('notary/certificates.html', 'Texas sample notarial certificates | Insurance Capitol & Notary',
+         'The Texas Secretary of State sample notarial certificates, to choose from when a document has no notary wording.',
+         NOTARY_CERTS, active='notary.html', path='/notary/certificates')
     page('notary/privacy.html', 'Notary privacy policy | Insurance Capitol & Notary',
          'How Insurance Capitol & Notary handles documents, identity verification, recordings and payments.', NOTARY_PRIVACY, active='notary.html', path='/notary/privacy')
     page('404.html', 'Page not found | Insurance Capitol', 'Page not found.', NOT_FOUND, active='index.html', path='/404')
 
-    pages = ['', 'auto', 'home-insurance', 'commercial', 'trucking', 'notary', 'dealers', 'customer-service', 'contact', 'privacy', 'notary/terms', 'notary/privacy', 'apply']
+    pages = ['', 'auto', 'home-insurance', 'commercial', 'trucking', 'notary', 'dealers', 'customer-service', 'contact', 'privacy', 'notary/terms', 'notary/privacy', 'notary/certificates', 'apply']
     pages += [app['path'].lstrip('/') for app in APPLICATIONS]
     with open(os.path.join(OUT, 'sitemap.xml'), 'w') as f:
         f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
