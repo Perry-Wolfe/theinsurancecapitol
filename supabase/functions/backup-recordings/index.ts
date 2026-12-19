@@ -110,10 +110,18 @@ Deno.serve(async (req) => {
       if (!length) throw new Error('source size unknown');
       const contentType = source.headers.get('content-type') ?? 'application/octet-stream';
       const url = objectUrl(target.base, entry.recording_path);
-      const { size, etag } = await copyToBackup(target, url, source.body, contentType);
-      if (String(size) !== length) throw new Error(`size mismatch ${size} of ${length}`);
-      const head = await call(target, url, { method: 'HEAD' });
-      if (head.headers.get('content-length') !== length) throw new Error('backup size check failed');
+      // The bucket is retention-locked, so an earlier run's copy cannot be overwritten. Reuse it when it is complete.
+      const existing = await target.client.fetch(url, { method: 'HEAD' });
+      let etag = (existing.headers.get('etag') ?? '').replaceAll('"', '');
+      if (existing.ok && existing.headers.get('content-length') === length) {
+        await source.body.cancel();
+      } else {
+        const copy = await copyToBackup(target, url, source.body, contentType);
+        if (String(copy.size) !== length) throw new Error(`size mismatch ${copy.size} of ${length}`);
+        const head = await call(target, url, { method: 'HEAD' });
+        if (head.headers.get('content-length') !== length) throw new Error('backup size check failed');
+        etag = copy.etag;
+      }
 
       await db.from('journal_entries').update({
         recording_backup_at: new Date().toISOString(),
