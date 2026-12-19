@@ -5,7 +5,8 @@ import { h, field, input, formValues, busy, toast, mount } from '../lib/ui.js';
 const APP_URL = `${location.origin}/notary/app/`;
 
 export function authView(returnPath) {
-  let mode = returnPath === '/notary/apply' ? 'signup' : 'signin';
+  const invited = returnPath.startsWith('/join/');
+  let mode = returnPath === '/notary/apply' || invited ? 'signup' : 'signin';
   const container = h('div', { class: 'wrap' });
 
   function render() {
@@ -68,6 +69,7 @@ export function authView(returnPath) {
 
     container.replaceChildren(h('div', { class: 'panel panel-narrow stack' },
       h('h2', {}, signup ? 'Create your account' : 'Sign in'),
+      invited ? h('p', { class: 'note-box' }, 'You were invited to sign a document in front of an online notary. Create an account, or sign in if you already have one, to verify your identity and join.') : null,
       h('p', { class: 'muted' }, signup
         ? 'One account for notarizations, bonds and insurance. Notaries, agents and staff use the same sign-in.'
         : 'Signers, notaries, agents and staff all sign in here.'),
