@@ -614,7 +614,7 @@ NOTARY_PRIVACY = f'''<section class="page-head"><div class="wrap"><h1>Notary pri
   <h2>How long we keep it</h2>
   <ul>
     <li>ID photos and selfie images: deleted automatically 30 days after the identity check.</li>
-    <li>Session recordings and journal entries: kept for the period the notary's state requires, currently 5 years for Texas notaries and 10 years for Florida and Michigan notaries, then deleted.</li>
+    <li>Session recordings and journal entries: kept for the period the notary's state requires, currently 5 years for Texas and Virginia notaries, then deleted.</li>
     <li>Notarized documents and account details: kept while your account is open so you can download them again, or until you ask us to delete them, except where the law requires us to keep a record.</li>
   </ul>
   <h2>Who sees it</h2>

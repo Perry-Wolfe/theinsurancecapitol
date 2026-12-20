@@ -2,6 +2,7 @@
 import { supabase, loadProfile, must, rpc, upload, callFunction } from '../lib/supa.js';
 import { h, mount, field, input, busy, toast, badge, when, money } from '../lib/ui.js';
 import { signaturePad } from '../lib/sigpad.js';
+import { placeHelp } from '../lib/jurisdictions.js';
 
 function dataUrlToBlob(url) {
   const [meta, data] = url.split(',');
@@ -12,14 +13,22 @@ function dataUrlToBlob(url) {
 async function profileForm(profile, existing, states) {
   const pad = signaturePad();
   const seal = h('input', { type: 'file', name: 'seal', accept: 'image/png,image/jpeg', required: !existing });
+  const stateSelect = existing ? null : h('select', { name: 'commission_state', required: true },
+    states.map((s) => h('option', { value: s.state }, s.name)));
+  const countyField = field(placeHelp(existing ? existing.commission_state : states[0]?.state),
+    input('county', { required: true, value: existing ? existing.county : '' }));
+  if (stateSelect) {
+    stateSelect.addEventListener('change', () => {
+      countyField.querySelector('label, span').firstChild.textContent = placeHelp(stateSelect.value);
+    });
+  }
   const form = h('form', { class: 'stack' },
     field('Legal name exactly as commissioned', input('legal_name', { required: true, value: existing ? existing.legal_name : profile.full_name || '' })),
-    existing ? null : field('Commission state', h('select', { name: 'commission_state', required: true },
-      states.map((s) => h('option', { value: s.state }, s.name)))),
+    existing ? null : field('Commission state', stateSelect),
     field('Commission number', input('commission_number', { required: true, value: existing ? existing.commission_number : '' })),
-    field('Online notary commission or appointment number', input('online_commission_number', { value: existing ? existing.online_commission_number || '' : '' }), 'if your state issues one'),
+    field('Online notary commission or registration number', input('online_commission_number', { value: existing ? existing.online_commission_number || '' : '' }), 'if your state issues one'),
     field('Commission expires', input('commission_expires', { type: 'date', required: true, value: existing ? existing.commission_expires : '' })),
-    field('County where you perform notarizations', input('county', { required: true, value: existing ? existing.county : '' })),
+    countyField,
     field('Business address', input('business_address', { required: true, value: existing ? existing.business_address : '' })),
     field('Digital certificate expires', input('certificate_expires', { type: 'date', value: existing ? existing.certificate_expires || '' : '' })),
     field('Electronic seal image', seal, existing && existing.seal_path ? 'on file; choose a file only to replace it' : 'PNG or JPG of your official seal'),

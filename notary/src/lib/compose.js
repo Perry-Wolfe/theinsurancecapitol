@@ -2,6 +2,7 @@
 // digital signature with their own certificate file, which never leaves their device.
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { certificateBody } from './certificates.js';
+import { jurisdiction } from './jurisdictions.js';
 import { Buffer } from 'buffer';
 import { pdflibAddPlaceholder } from '@signpdf/placeholder-pdf-lib';
 import { SignPdf } from '@signpdf/signpdf';
@@ -35,11 +36,10 @@ function joinNames(names) {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-export function certificateText({ form, details, state, signerNames, notaryName, date, county }) {
-  const when = date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
-  const venue = `State of ${state}\nCounty of ${county}`;
-  const body = certificateBody(form, details, joinNames(signerNames), when, signerNames.length > 1);
-  return `${venue}\n\n${body}\n\nThis notarial act was an online notarization performed by means of audio-video communication. ${notaryName}, Notary Public, State of ${state}.`;
+export function certificateText({ form, details, state, stateName, signerNames, notaryName, date, county }) {
+  const place = jurisdiction(state, stateName);
+  const body = certificateBody(form, details, joinNames(signerNames), date, signerNames.length > 1, state);
+  return `${place.venue(county)}\n\n${body}\n\n${place.remote(county)} ${notaryName}, ${place.title}.`;
 }
 
 // marks: [{ page, x, y, w, h, image?, text? }] in normalized page coordinates (top-left origin).
@@ -90,8 +90,8 @@ export async function composeNotarized({ original, marks, certificate, seal, not
     cert.drawLine({ start: { x: 340, y: cursor - sigH - 4 }, end: { x: 540, y: cursor - sigH - 4 }, thickness: 0.8 });
     const details = [
       notary.legal_name,
-      `Notary Public, State of ${notary.state_name}`,
-      `Commission No. ${notary.online_commission_number || notary.commission_number}`,
+      jurisdiction(notary.state, notary.state_name).title,
+      `${jurisdiction(notary.state, notary.state_name).numberLabel} ${notary.online_commission_number || notary.commission_number}`,
       `Commission expires ${notary.commission_expires}`,
     ];
     details.forEach((line, i) => cert.drawText(line, { x: 340, y: cursor - sigH - 20 - i * 14, size: 10, font }));

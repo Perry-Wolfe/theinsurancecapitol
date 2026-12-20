@@ -3,6 +3,7 @@ import { supabase, loadProfile, must, rpc, upload, download, callFunction } from
 import { h, mount, busy, toast, errorText, field, input } from '../lib/ui.js';
 import { signaturePad } from '../lib/sigpad.js';
 import { openRoom, recordSession } from '../lib/room.js';
+import { jurisdiction } from '../lib/jurisdictions.js';
 
 function blobToDataUrl(blob) {
   return new Promise((resolve, reject) => {
@@ -196,16 +197,16 @@ export async function sessionView(id) {
         original,
         marks,
         certificate: certificateText({
-          form: request.certificate_form, details: request.certificate_details, state: rules.name, signerNames,
+          form: request.certificate_form, details: request.certificate_details, state: rules.state, stateName: rules.name, signerNames,
           notaryName: notary.legal_name, date: now, county: notary.county,
         }),
         seal,
         notarySignature: signature,
-        notary: { ...notary, state_name: rules.name, request_id: id },
+        notary: { ...notary, state: rules.state, state_name: rules.name, request_id: id },
         count: request.seal_count,
       });
       const signed = await signWithCertificate(pdf, new Uint8Array(await p12.files[0].arrayBuffer()), pass.value,
-        { name: notary.legal_name, location: `${notary.county} County, ${rules.name}` });
+        { name: notary.legal_name, location: jurisdiction(rules.state, rules.name).place(notary.county) });
       let recordingPath = null;
       if (recorder) {
         const video = await recorder.stop();
